@@ -49,7 +49,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-__all__ = ["Site", "clear_sky_year"]
+__all__ = ["Site", "clear_sky_year", "dry_climate_precipitation"]
 
 SOLAR_CONSTANT = 1367.0
 
@@ -192,3 +192,43 @@ def clear_sky_year(site: Site = Site(), *, interval_hours: float = 1.0):
 
     wind = np.full(steps, site.wind_speed_ms)
     return poa, aoi_deg, temp_air, wind
+
+
+def dry_climate_precipitation(
+    *,
+    annual_mm: float = 190.0,
+    monsoon_days: tuple[int, ...] = (196, 203, 210, 217, 224, 231, 238),
+    winter_days: tuple[int, ...] = (15, 36, 57, 78, 345, 360),
+    small_event_days: tuple[int, ...] = (100, 120, 140, 280, 300),
+    interval_hours: float = 1.0,
+) -> np.ndarray:
+    """A deterministic daily rainfall record for a southwest desert site.
+
+    One year, 365 daily totals. Phoenix averages roughly 190 mm a year in two
+    seasons: a July-September monsoon of a few heavy convective days and a
+    winter frontal season of longer, gentler events. The pattern below is
+    that shape written down, not a stochastic draw — the benchmark it feeds
+    is about the *mechanism* linking rainfall to soiling, and a random series
+    would make the result unreproducible for no gain.
+
+    ``small_event_days`` carry 3 mm each, below the 6 mm cleaning threshold
+    the soiling model uses. They are in the series on purpose: a model that
+    cleaned on any rain at all would wash the array five extra times a year
+    and understate soiling by roughly a third, and a reader should be able to
+    see that the series contains events that do not clean.
+
+    Real forcing comes from ``hzrd``, and when it does this function should
+    be deleted rather than kept as a fallback.
+    """
+    per_day = max(1, int(round(24 / interval_hours)))
+    daily = np.zeros(365)
+    daily[list(small_event_days)] = 3.0
+    remaining = annual_mm - daily.sum()
+    # Two thirds of what is left in the monsoon, a third in winter, which is
+    # roughly the observed split.
+    monsoon = np.array(monsoon_days)
+    winter = np.array(winter_days)
+    daily[monsoon] += (2.0 / 3.0) * remaining / monsoon.size
+    daily[winter] += (1.0 / 3.0) * remaining / winter.size
+    del per_day
+    return daily

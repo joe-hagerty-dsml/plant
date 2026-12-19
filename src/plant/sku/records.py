@@ -66,6 +66,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 
+import numpy as np
+
 __all__ = [
     "SKUClass",
     "Staleness",
@@ -624,7 +626,15 @@ class ConductorSKU(SKU):
         k = 234.5 if self.material.upper().startswith("CU") else 228.0
         return self.r_ohm_per_km * (k + temp_c) / (k + self.r_ref_temp_c)
 
-    def z_ohm(self, length_m: float, temp_c: float | None = None) -> complex:
-        """Series impedance of ``length_m`` of this conductor, in ohms."""
+    def z_ohm(self, length_m: float, temp_c=None):
+        """Series impedance of ``length_m`` of this conductor, in ohms.
+
+        ``temp_c`` may be an array, in which case the result is one
+        impedance per element. That is what lets the collection model run on
+        a temperature series from :mod:`plant.hazard.performance` rather
+        than on the single assumed value it otherwise uses - so the built
+        form is ``r + 1j x`` rather than ``complex(r, x)``, which only
+        accepts scalars.
+        """
         r = self.r_at(temp_c) if temp_c is not None else self.r_ohm_per_km
-        return complex(r, self.x_ohm_per_km) * (length_m / 1000.0)
+        return (np.asarray(r) + 1j * self.x_ohm_per_km) * (length_m / 1000.0)

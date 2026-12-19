@@ -25,8 +25,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Resource and hazard forcing: ERA5 downscaling, the seventeen peril models,
-# and the exposure map that plant extends with its own asset classes.
+# Resource and hazard forcing. Note that `plant.hazard` does **not** import
+# hzrd: its hazard kernels are pure numpy but reach a foundation layer whose
+# schemas import pyspark, so a soiling calculation that imported hzrd would
+# install Spark. What crosses the boundary is a documented data contract -
+# see plant/hazard/perils.py. This extra is for a process that runs both,
+# such as a pipeline producing the gold export plant then reads.
 hazard = ["hzrd @ git+https://github.com/joe-hagerty-dsml/hzrd.git"]
 # Nodal prices, for the consequence model: MWh not generated x price.
 market = ["mkt @ git+https://github.com/joe-hagerty-dsml/mkt.git"]

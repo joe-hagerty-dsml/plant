@@ -16,7 +16,7 @@ it is the only version of this that gets finished.
 | 0 | SKU database + resolver | **done** |
 | 1 | Conversion physics + pvlib cross-check | **done** |
 | 2 | Plant electrical network | **done** |
-| 3 | `hzrd` bridge: forcing, exposure, performance derates | not started |
+| 3 | `hzrd` bridge: forcing, exposure, performance derates | **partly done** |
 | 4 | OpenDSS + QSTS | not started |
 | 5 | Interconnection screens | not started |
 | 6 | Economics | not started |
@@ -92,10 +92,95 @@ What phase 2 does **not** do, deferred with reasons:
 - **Protection.** No fault current, no coordination. Phase 5.
 - **Conductor tapering.** Every span on a circuit uses one conductor size.
 
-### Phase 3 — the `hzrd` bridge
+### Phase 3 — the `hzrd` bridge — **partly done**
 
-The richest integration in the plan, because `hzrd`'s seventeen models reach
-plant equipment through *different* exposure sets.
+**Done: the contract, the exposure map, the performance channel, and the
+fragility hand-off.** `plant.hazard` carries all four and they are exercised
+end to end — `docs/hazard-channel.md` runs the reference plant with the hazard
+derates on and compares the result against phase 2's collection system.
+
+**Not done: the resource forcing itself.** The energy model still takes
+plane-of-array irradiance as an input. Downscaling ERA5 onto DEM terrain and
+transposing it into the plane of the array is the remaining half of this
+phase, and it is the larger half.
+
+#### The bridge is a contract, not an import
+
+The first thing the build established, and it changed the design. `hzrd`'s
+hazard kernels are pure numpy — which looked like an invitation to import
+them — but they reach a foundation layer whose schemas import `pyspark`. So a
+soiling calculation that imported `hzrd` would install Spark. What crosses the
+boundary instead is data in a documented shape: daily rows for one H3 cell,
+with the column names in `plant.hazard.perils` transcribed from `hzrd`'s own
+schema files and a test that checks they have not drifted.
+
+That test earned its keep immediately. The first version of the peril table
+gave `snow_shedding` an index column that does not exist — it is a *support*
+model publishing a `shedding_probability` in a forecast window, not a hazard
+family publishing an index.
+
+#### The exposure map needed a third column
+
+The plan listed asset classes against perils. The useful map needs the
+**channel**: a peril reaches an asset either by degrading its performance —
+soiling costs output and nothing breaks — or by threatening its survival. The
+two need different mathematics and feed different places, and a table without
+the distinction invites a soiling index to be handed to a fragility curve.
+Some pairs are both, and are listed twice: wind on a tracker is a stow event
+when it is moderate and a structural failure when it is extreme.
+
+#### What the performance channel is worth
+
+The headline from `docs/hazard-channel.md`: at Kimber's mid-range soiling rate
+of 0.15%/day, soiling costs **5.14%** of ideal DC energy against the **1.21%**
+the entire collection system loses — a factor of 4.2. Across Kimber's
+published range the figure moves from 0.74% to 6.88%, a factor of nine, which
+is the honest framing: the rate is the answer and no amount of electrical
+modelling closes a gap that size. What the model adds over a typed-in monthly
+percentage is the *timing* — the loss peaks just before the monsoon breaks and
+resets in an afternoon — which is what couples to a price series.
+
+A second, unanticipated result from the same run: the **inverter ambient
+derate costs nothing at this site, and not because it is small**. Of the 681
+hours above 40 °C, *zero* were hours the plant was clipping. The diurnal
+temperature peak lags solar noon by three hours, so by the time the ceiling
+comes down the output has already left it. The published generalisation that
+ambient derating costs a fraction of a per cent is right here for a reason
+unrelated to the derate's magnitude, and would stop being right at a site
+whose temperature and irradiance peaks coincided.
+
+#### The fragility layer refuses to answer
+
+`plant.hazard.fragility` is written around the mistake recorded below: a
+lognormal with a default median of 0.6 against a *normalized* index produced
+\$64 bn of capital with no spread in it. So a `Fragility` has no median until
+`calibrate()` has solved one against an observed annual failure rate, it will
+not calibrate without a traceable source for that rate, and `probability()`
+raises while the median is `None`. None of the shipped priors carries a
+median; shipping one would ship the mistake. When no median reproduces the
+observed rate, that is reported as the finding — the intensity measure or the
+dispersion is wrong — rather than as an error.
+
+The consequence model prices a failure against a *simulated year* rather than
+a capacity factor, so a transformer that floods in June costs more than one
+that floods in December. `to_rsk_records` shapes frequency, severity and
+provenance for the hand-off, and deliberately collapses the within-storm
+dependence that `rsk`'s episode resample exists to restore.
+
+#### Still to do in this phase
+
+- **Resource forcing.** ERA5 lapse-corrected onto DEM terrain, `hzrd`'s wind
+  kernels for roughness and topographic position, transposition into the
+  plane of the array. The Austria run put the terrain correction at 8 °C in
+  alpine terrain.
+- **Tracker geometry**, which the stow channel needs to be exact rather than
+  assumption-driven: `stow_derate` currently requires either two irradiance
+  series or an explicit retention fraction, and refuses to invent one.
+- **A real gold export** to replace the written-down rainfall pattern in
+  `benchmarks/synthetic_year.py`, which should be deleted rather than kept as
+  a fallback once there is one.
+
+#### The exposure table
 
 | asset class | models that reach it |
 |---|---|
@@ -105,24 +190,16 @@ plant equipment through *different* exposure sets.
 | MV transformer / switchgear | wind loading, time of wetness, rain-on-snow, soil saturation surplus |
 | inverter enclosure | conductor heating (thermal derate), time of wetness, icing opportunity |
 
-Resource forcing reuses `hzrd`'s downscaling directly — ERA5 lapse-corrected
-onto DEM terrain, wind kernels for roughness, slope and topographic position
-— so a plant on a ridge and a plant in the valley below it get genuinely
-different resource. The Austria run put that correction at 8 °C in alpine
-terrain.
+`plant.hazard.exposure.EXPOSURE` is the machine-readable form, with a channel
+and a reason on every row.
 
-The part with no SAM equivalent is **hazard to performance rather than to
-failure**: soiling accumulation between rain events, snow cover and shedding
-against tilt and stow state, thermal derate on the collection system, tracker
-stow events above the stow wind speed, and icing availability loss for wind.
-Stow events in particular are countable, directly attributable generation
-losses rather than an availability factor.
+#### Three lessons carried across
 
-Three lessons from the hazard work carry across and were expensive to learn:
+Expensive to learn and all three now encoded rather than remembered:
 
 - Calibrate the fragility median against an observed failure rate. The
   library default of 0.6 against a normalized index produced \$64 bn of
-  capital with no spread in it.
+  capital with no spread in it. `Fragility.calibrate` is now mandatory.
 - A simulated year must be a draw of **weather**, shared across perils, or
   the dependence you measure is the independence you manufactured.
 - A global multiplier gives dependence with no structure. The episode

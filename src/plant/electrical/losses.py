@@ -37,7 +37,9 @@ __all__ = ["LossWaterfall", "LOSS_LABELS", "ASSUMED_CATEGORIES"]
 #: Reading order for the waterfall: the order energy actually meets each loss
 #: walking the single line from the module to the point of interconnection.
 LOSS_LABELS: dict[str, str] = {
-    "soiling_w": "soiling (assumed derate)",
+    "soiling_w": "soiling",
+    "snow_w": "snow cover",
+    "stow_w": "tracker stow",
     "mismatch_w": "module mismatch (assumed derate)",
     "dc_wiring_w": "DC wiring I2R",
     "dc_displacement_w": "MPP displacement by wiring",
@@ -57,8 +59,15 @@ LOSS_LABELS: dict[str, str] = {
     "auxiliary_w": "site auxiliary load",
 }
 
-#: The categories that come from a typed-in factor rather than from a part.
-ASSUMED_CATEGORIES = frozenset({"soiling_w", "mismatch_w", "auxiliary_w"})
+#: The categories that come from a typed-in factor rather than from a part or
+#: from the weather. ``soiling_w``, ``snow_w`` and ``stow_w`` are *not* here:
+#: with hazard forcing they are computed from precipitation, snowfall and wind
+#: - though the rates they are computed with are assumptions in their own
+#: right, which :attr:`plant.hazard.performance.Derates.assumed` tracks
+#: separately. Without forcing, soiling falls back to the scalar derate on
+#: PlantDesign and is an assumption; the simulation adds it to this set for
+#: that run rather than leaving the label wrong.
+ASSUMED_CATEGORIES = frozenset({"mismatch_w", "auxiliary_w"})
 
 
 @dataclass(frozen=True)
@@ -73,6 +82,8 @@ class LossWaterfall:
     net_poi_w: np.ndarray
 
     soiling_w: np.ndarray
+    snow_w: np.ndarray
+    stow_w: np.ndarray
     mismatch_w: np.ndarray
     dc_wiring_w: np.ndarray
     dc_displacement_w: np.ndarray

@@ -43,6 +43,17 @@ All notable changes to `plant` are recorded here, following
   `docs/collection-loss.md`: the phase 2 validation gate on a clear-sky year,
   with a sensitivity sweep over the free parameters rather than a single
   tuned number.
+- `plant.hazard`: the `hzrd` bridge, phase 3 apart from the resource forcing.
+  The peril table with each index column transcribed from `hzrd`'s schemas and
+  a test that checks for drift; an exposure map carrying a
+  performance-or-survival channel and a reason on every row; a daily forcing
+  contract that rejects gaps in its date axis; the performance channel —
+  Kimber soiling, Marion-style snow cover, tracker stow, inverter ambient
+  derate, buried-conductor temperature; and a fragility layer that refuses to
+  produce a probability until its median has been calibrated against a
+  traceable observed failure rate.
+- `benchmarks/hazard_channel.py` and `docs/hazard-channel.md`: what the hazard
+  channel is worth against the collection system it dwarfs.
 - `docs/ROADMAP.md`: phases 3 through 8, and an explicit list of what is
   deferred inside the completed phases.
 
@@ -53,6 +64,20 @@ All notable changes to `plant` are recorded here, following
   inside the MPPT window for 8 of the 2,343 CEC inverters, which made the
   model report AC power from zero DC input for those units. Found by the
   `pvlib` cross-check.
+
+### Notes on the phase 3 bridge
+
+- At Kimber's mid-range soiling rate, soiling costs 5.14% of ideal DC energy
+  against the collection system's 1.21% - a factor of 4.2. Across Kimber's
+  published range it moves from 0.74% to 6.88%.
+- The inverter ambient derate costs nothing at a desert site, and not because
+  it is small: of 681 hours above 40 C, zero were hours the plant was
+  clipping, because the temperature peak lags solar noon by three hours.
+- `hzrd`'s `snow_shedding` family publishes a `shedding_probability` in a
+  forecast window, not a hazard index. The first version of the peril table
+  said otherwise and the schema check caught it.
+- `hzrd`'s hazard kernels are pure numpy but reach a `pyspark`-importing
+  foundation layer, so the bridge is a data contract rather than an import.
 
 ### Notes on the phase 2 validation
 

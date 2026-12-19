@@ -43,6 +43,7 @@ from plant.electrical.dc import BlockDC, solve_block
 from plant.electrical.losses import LossWaterfall
 from plant.electrical.network import FeederFlow, solve_feeder
 from plant.electrical.topology import ArrayBlock, PadMount, PlantDesign
+from plant.hazard.performance import Derates
 
 __all__ = ["Weather", "PlantResult", "simulate"]
 
@@ -201,6 +202,7 @@ def simulate(
     design: PlantDesign,
     weather: Weather,
     *,
+    derates: Derates | None = None,
     thermal_iterations: int = 2,
     curtailment_iterations: int = 3,
 ) -> PlantResult:
@@ -212,6 +214,14 @@ def simulate(
         The plant. See :mod:`plant.electrical.topology`.
     weather:
         The forcing, already in the plane of the array.
+    derates:
+        Per-interval hazard derates from
+        :func:`plant.hazard.performance.from_forcing`. ``None`` runs the
+        plant with no hazard channel at all, which reproduces the phase 2
+        numbers exactly. When given, its soiling series replaces
+        ``design.soiling_derate`` — passing both is an error rather than a
+        silent product, because two soiling numbers multiplied together is
+        not a soiling number.
     thermal_iterations:
         Passes of the DC conductor-temperature fixed point.
     curtailment_iterations:
@@ -284,17 +294,48 @@ def simulate(
     if not solved_blocks:
         raise ValueError("the design has no inverter blocks")
 
-    # Soiling and mismatch are assumptions, applied as power derates and
-    # reported as their own categories. Applying soiling to irradiance would
-    # be marginally more correct - it would also pick up the module's
-    # efficiency-versus-irradiance curve - but the difference is under a
-    # tenth of a per cent at realistic soiling levels and it would cost a
-    # second single-diode solve over every block and every hour.
+    # The four DC-side derates, applied in the order the physical effects
+    # occur and each reported as its own category. Soiling, snow and stow
+    # come from the weather when hazard forcing is supplied and are
+    # assumptions otherwise; mismatch is always an assumption.
+    #
+    # Applying them to power rather than to irradiance is a documented
+    # approximation: the two differ by the module's efficiency-versus-
+    # irradiance curve, under a tenth of a per cent at realistic levels, and
+    # doing it properly would cost a second single-diode solve over every
+    # block and every hour.
     available = sum(entry.dc.p_dc_w for entry in solved_blocks)
-    soiling = available * (1.0 - design.soiling_derate)
+
+    if derates is not None:
+        if len(derates) != available.size:
+            raise ValueError(
+                f"derates cover {len(derates)} intervals and the weather covers "
+                f"{available.size}"
+            )
+        if design.soiling_derate != 1.0:
+            raise ValueError(
+                "both a soiling series and PlantDesign.soiling_derate were "
+                f"given ({design.soiling_derate}). Two soiling numbers "
+                "multiplied together is not a soiling number: drop one."
+            )
+        soiling_keep = derates.soiling
+        snow_keep = derates.snow
+        stow_keep = derates.stow
+        ac_derate = derates.inverter_ac
+    else:
+        soiling_keep = np.full(shape, design.soiling_derate)
+        snow_keep = np.ones(shape)
+        stow_keep = np.ones(shape)
+        ac_derate = np.ones(shape)
+
+    soiling = available * (1.0 - soiling_keep)
     after_soiling = available - soiling
-    mismatch = after_soiling * (1.0 - design.mismatch_derate)
-    usable = after_soiling - mismatch
+    snow = after_soiling * (1.0 - snow_keep)
+    after_snow = after_soiling - snow
+    stow = after_snow * (1.0 - stow_keep)
+    after_stow = after_snow - stow
+    mismatch = after_stow * (1.0 - design.mismatch_derate)
+    usable = after_stow - mismatch
 
     scale = np.where(available > 0.0, usable / np.where(available > 0.0, available, 1.0), 0.0)
 
@@ -303,6 +344,13 @@ def simulate(
     # ------------------------------------------------------------------
     pf = abs(design.power_factor)
     aux_w = design.auxiliary_kw * 1000.0
+    # A buried collection circuit sits near soil temperature, so the model
+    # assumes one value unless a hazard forcing series says otherwise.
+    mv_temp = (
+        MV_CONDUCTOR_TEMP_C
+        if derates is None or derates.conductor_temp_c is None
+        else derates.conductor_temp_c
+    )
 
     def ac_chain(fraction: np.ndarray) -> dict[str, object]:
         """Inverter terminals to the POI, at a given DC utilisation."""
@@ -340,7 +388,11 @@ def simulate(
                 # legible rather than a small negative number.
                 operating = p_dc >= inverter.pso_w
                 unclipped = unclipped_ac_w(inverter, p_dc, v_dc)
-                clipped = np.minimum(unclipped, inverter.paco_w)
+                # The ambient derate lowers the *rating*, not the power, so
+                # it costs energy only in the intervals that were clipping
+                # anyway. A hot afternoon under thin cloud costs nothing.
+                rating = inverter.paco_w * ac_derate
+                clipped = np.minimum(unclipped, rating)
 
                 totals["inverter_conversion"] += np.where(operating, p_dc - unclipped, 0.0)
                 totals["inverter_clipping"] += np.where(
@@ -382,7 +434,7 @@ def simulate(
                 f,
                 injection[f.name],
                 power_factor=design.power_factor,
-                conductor_temp_c=MV_CONDUCTOR_TEMP_C,
+                conductor_temp_c=mv_temp,
             )
             for f in design.feeders
         }
@@ -431,6 +483,8 @@ def simulate(
         ideal_dc_w=ideal,
         net_poi_w=chain["net"],
         soiling_w=soiling,
+        snow_w=snow,
+        stow_w=stow,
         mismatch_w=mismatch,
         dc_wiring_w=dc_wiring,
         dc_displacement_w=dc_displacement,
@@ -449,7 +503,7 @@ def simulate(
         gsu_load_w=chain["gsu_load"],
         auxiliary_w=chain["auxiliary"],
         interval_hours=weather.interval_hours,
-        notes=_notes(design),
+        notes=_notes(design, derates),
     )
     waterfall.check()
 
@@ -479,17 +533,23 @@ def simulate(
     )
 
 
-def _notes(design: PlantDesign) -> tuple[str, ...]:
+def _notes(design: PlantDesign, derates: Derates | None = None) -> tuple[str, ...]:
     notes = [
         "Balanced three-phase; phase unbalance needs the unbalanced solver in "
         "phase 4 and is not estimated here.",
         "Module mismatch and row-to-row shading are not modelled from geometry; "
         "see `mismatch_derate`.",
     ]
-    if design.soiling_derate == 1.0:
+    if derates is None and design.soiling_derate == 1.0:
         notes.append(
-            "Soiling is absent from this run (`soiling_derate = 1.0`), so the "
-            "result is a clean-array upper bound."
+            "No hazard forcing and `soiling_derate = 1.0`: soiling, snow and "
+            "stow are all absent, so the result is a clean-array upper bound."
+        )
+    if derates is not None and derates.assumed:
+        notes.append(
+            "Hazard derates computed from the weather, with assumed rates for: "
+            + ", ".join(derates.assumed)
+            + "."
         )
     representative = any(
         p.transformer.provenance.representative for p in design.pad_mounts

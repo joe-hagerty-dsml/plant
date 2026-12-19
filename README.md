@@ -16,15 +16,16 @@ feeder, one point of interconnection. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Status
 
-Phases 0, 1 and 2 of nine are built. The rest is named, scoped and not
-written.
+Phases 0, 1 and 2 of nine are built, and phase 3 is built apart from the
+resource forcing. The rest is named, scoped and not written.
 
 | | |
 |---|---|
 | `plant.sku` | **built** — CEC ingestion with provenance and staleness, representative transformer and conductor tables, a resolver that reports margins |
 | `plant.convert` | **built** — CEC single-diode model, Sandia and Faiman cell temperature, incidence angle modifier, Sandia inverter model with the MPPT window enforced |
 | `plant.electrical` | **built** — topology, string sizing with margins, the array solved as one circuit, backward-forward power flow on the collection system, and a loss waterfall that closes exactly |
-| `plant.resource`, `plant.hazard` | resource forcing and the `hzrd` bridge — not written |
+| `plant.hazard` | **built** — the `hzrd` contract, the exposure map with its performance/survival channel, soiling, snow, stow and ambient derates, and a fragility layer that refuses to answer uncalibrated |
+| `plant.resource` | resource forcing — not written, the remaining half of phase 3 |
 | `plant.dss` | OpenDSS export and QSTS — not written |
 | `plant.interconnect` | IEEE 1547, FERC fast-track, Rule 21, SCR — not written |
 | `plant.econ`, `plant.risk` | capital stack, IRA adders, DSCR sizing, `rsk` coupling — not written |
@@ -225,6 +226,39 @@ also the floor on how well any model built from these parameters can agree
 with the part it was handed, which makes any validation claiming tighter
 agreement than that suspect.
 
+### What the hazard channel is worth
+
+Phase 3 wires `hzrd`'s daily weather record into the energy model as
+per-interval derates — soiling, snow cover, tracker stow, inverter ambient —
+each reported as its own line in the waterfall.
+`benchmarks/hazard_channel.py` runs the reference plant with it on; the result
+reorders the loss stack.
+
+At Kimber's mid-range soiling rate of 0.15%/day, **soiling costs 5.14% of
+ideal DC energy against the 1.21% the entire collection system loses** — a
+factor of 4.2. Across Kimber's published range the figure moves from 0.74% to
+6.88%, which is the honest framing: the rate is the answer, and no amount of
+careful electrical modelling closes a gap of that size. What a model adds over
+a typed-in monthly percentage is the *timing* — the loss peaks just before the
+monsoon breaks and resets in an afternoon — which is what couples to a price
+series and decides a merchant plant's capture rate.
+
+A second result from the same run was not anticipated. **The inverter ambient
+derate costs nothing at this site, and not because it is small.** Of the 681
+hours above 40 °C, zero were hours the plant was clipping: the diurnal
+temperature peak lags solar noon by three hours, so by the time the ceiling
+comes down the output has already left it. An ambient derate lowers the
+*rating*, not the power, so it can only cost energy in hours that were already
+clipping — and at this site those sets do not intersect.
+
+The fragility half of the bridge is written around a mistake the roadmap
+records: a lognormal with a default median of 0.6 against a normalized hazard
+index once produced \$64 bn of required capital with no spread in it. So a
+`Fragility` has no median until `calibrate()` has solved one against an
+observed failure rate, it will not calibrate without a traceable source for
+that rate, and none of the shipped priors carries a median — shipping one
+would ship the mistake.
+
 ### The phase 2 gate, and what it actually measured
 
 `docs/ROADMAP.md` set the test for the electrical network before it was
@@ -268,7 +302,7 @@ Shared with the rest of the suite:
 - **Caveats sit next to the result they qualify.** Where a method stops
   working, the documentation says so.
 - **Tests assert properties** — signs, conservations, limits, identities —
-  rather than numbers captured from a previous run. 210 of them, doctests
+  rather than numbers captured from a previous run. 261 of them, doctests
   included — the examples in the docstrings are executed, not trusted.
 
 Specific to this package:
@@ -305,13 +339,13 @@ src/plant/
   sku/          records, CEC ingestion, standards tables, the resolver
   convert/      single-diode, thermal, IAM, inverter
   electrical/   topology, sizing, DC circuit, power flow, waterfall, simulate
-  resource/     not written - phase 3
+  hazard/       perils, exposure map, forcing contract, performance, fragility
+  resource/     not written - the rest of phase 3
   dss/          not written - phase 4
   interconnect/ not written - phase 5
   econ/         not written - phase 6
   risk/         not written - phase 7
-  hazard/       not written - phase 3
-benchmarks/     the pvlib cross-check, the collection-loss gate, a clear-sky year
-docs/           ROADMAP.md, pvlib-crosscheck.md, collection-loss.md
+benchmarks/     pvlib cross-check, collection-loss gate, hazard channel, clear-sky year
+docs/           ROADMAP.md, pvlib-crosscheck.md, collection-loss.md, hazard-channel.md
 tests/
 ```
