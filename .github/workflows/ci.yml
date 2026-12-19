@@ -1,0 +1,90 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # The physics must install and test on numpy and scipy alone. pvlib is the
+  # reference the conversion stack is checked against, and a dependency on it
+  # leaking into the core would not show up in a job that installs everything.
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests benchmarks
+      - name: Test
+        run: pytest -q
+      # Not merely "it passed": without the check extra these tests must
+      # *skip*, and a pass here would mean pvlib arrived transitively.
+      - name: The pvlib cross-check is genuinely optional
+        run: |
+          pytest -q tests/test_pvlib.py | tee pvlib.log
+          grep -q skipped pvlib.log \
+            || (echo "::error::test_pvlib.py did not skip without the check extra"; exit 1)
+
+  # The same tests with pvlib present, which is where the published
+  # tolerances in docs/pvlib-crosscheck.md are actually defended.
+  crosscheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install with the reference implementation
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,check]"
+      - name: Test
+        run: pytest -q
+      # A skip here would mean the gate silently stopped running, which is
+      # the failure mode an importorskip introduces: the suite stays green
+      # and the thing it was guarding is no longer checked.
+      - name: The cross-check ran rather than skipped
+        run: |
+          pytest -q -m pvlib tests/test_pvlib.py | tee ran.log
+          if grep -q skipped ran.log; then
+            echo "::error::the pvlib gate skipped in the job that installs pvlib"
+            exit 1
+          fi
+
+  # Installing from the built wheel rather than the source tree, because the
+  # two differ: a direct reference hatchling refuses, or a package left out of
+  # the wheel, is invisible to an editable install and fatal to a real one.
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build and install the wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel
+          pip install dist/*.whl
+      # From a directory with no source tree in it, so the import cannot
+      # accidentally resolve to ./src.
+      - name: The shipped standards tables travel with the wheel
+        run: |
+          cd "$(mktemp -d)"
+          python -c "
+          from plant.sku import default_catalog, SKUClass
+          c = default_catalog()
+          assert len(c.all(SKUClass.TRANSFORMER)) >= 8, c.classes()
+          assert len(c.all(SKUClass.CONDUCTOR)) >= 17, c.classes()
+          print(len(c), 'parts loaded from the installed package')
+          "

@@ -1,0 +1,82 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "plant"
+version = "0.1.0"
+description = "Utility-scale PV plant modelling from parts: equipment SKUs, conversion physics, the plant electrical network and the interconnection screens"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Joseph Hagerty", email = "joe.hagerty.dsml@gmail.com" }]
+keywords = [
+    "photovoltaic",
+    "utility-scale",
+    "interconnection",
+    "OpenDSS",
+    "single-diode",
+    "CEC",
+    "hosting capacity",
+]
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+# Resource and hazard forcing: ERA5 downscaling, the seventeen peril models,
+# and the exposure map that plant extends with its own asset classes.
+hazard = ["hzrd @ git+https://github.com/joe-hagerty-dsml/hzrd.git"]
+# Nodal prices, for the consequence model: MWh not generated x price.
+market = ["mkt @ git+https://github.com/joe-hagerty-dsml/mkt.git"]
+# Merchant dispatch and capture rate, for the revenue side of the economics.
+dispatch = [
+    "arb @ git+https://github.com/joe-hagerty-dsml/arb.git",
+    "nodal @ git+https://github.com/joe-hagerty-dsml/nodal.git",
+]
+# Unbalanced three-phase power flow and QSTS. Cross-platform, no Windows COM.
+dss = ["dss-python>=0.15"]
+# The independent reference for the conversion stack. An extra rather than a
+# dependency: pvlib is what plant is checked *against*, so a user who only
+# wants to run the model should not be made to install the thing that
+# validates it - and a check that shares code with the model is not a check.
+check = ["pvlib>=0.11", "pandas>=2.0"]
+docs = ["matplotlib>=3.8"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "matplotlib>=3.8"]
+
+# The suite libraries are installed from git, which hatchling treats as a
+# direct reference and refuses by default.
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/plant"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+# `fixtures` is the tests' own module, not a third-party package.
+known-first-party = ["plant", "fixtures"]
+
+[tool.ruff.lint.per-file-ignores]
+# The fixture CSVs are rows copied verbatim out of the CEC lists. Wrapping
+# them to 100 columns would make them something other than what the parser
+# actually receives, which is the whole point of using real rows.
+"tests/fixtures.py" = ["E501"]
+
+[tool.pytest.ini_options]
+# The doctests in the package docstrings are examples a reader will copy, so
+# they are executed rather than trusted.
+testpaths = ["tests", "src"]
+addopts = "-q --doctest-modules"
+markers = [
+    "download: fetches a CEC library over the network; deselect with -m 'not download'",
+    "pvlib: cross-checks against pvlib; skipped when pvlib is not installed",
+]

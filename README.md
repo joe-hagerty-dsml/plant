@@ -1,0 +1,237 @@
+# plant
+
+Utility-scale PV plant modelling from parts: the equipment, the electrical
+network between the module and the point of interconnection, the
+interconnection screens, and the risk attached to all of it.
+
+**The claim is not "a better SAM".** It is the interconnection and equipment
+detail SAM omits, priced. SAM is roughly two decades of NREL work on a C++
+compute core and its breadth is not reproducible; what is reproducible is
+depth in the places SAM is thin, which are the plant electrical network, the
+parts that network is made of, and what the interconnecting utility is going
+to say about it.
+
+Scope is fixed and narrow on purpose: utility-scale PV plus storage, one host
+feeder, one point of interconnection. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+## Status
+
+Phases 0 and 1 of nine are built. The rest is named, scoped and not written.
+
+| | |
+|---|---|
+| `plant.sku` | **built** — CEC ingestion with provenance and staleness, representative transformer and conductor tables, a resolver that reports margins |
+| `plant.convert` | **built** — CEC single-diode model, Sandia and Faiman cell temperature, incidence angle modifier, Sandia inverter model with the MPPT window enforced |
+| `plant.electrical` | the plant electrical network — not written |
+| `plant.resource`, `plant.hazard` | resource forcing and the `hzrd` bridge — not written |
+| `plant.dss` | OpenDSS export and QSTS — not written |
+| `plant.interconnect` | IEEE 1547, FERC fast-track, Rule 21, SCR — not written |
+| `plant.econ`, `plant.risk` | capital stack, IRA adders, DSCR sizing, `rsk` coupling — not written |
+
+The unwritten modules exist as importable docstrings stating what belongs in
+them. That is a statement of intent, not of progress.
+
+## Install
+
+```bash
+pip install -e ".[dev,check]"
+```
+
+`numpy` and `scipy` are the only runtime dependencies. `check` adds `pvlib`,
+which is what the conversion stack is validated *against* and is deliberately
+not a dependency — a check that shares code with the thing it checks is not a
+check. The suite couplings (`hzrd`, `mkt`, `arb`, `nodal`) are extras.
+
+## What it does today
+
+```python
+from datetime import date
+from plant.sku import SKUClass, Near, Max, Between, default_catalog
+from plant.sku.cec import load_modules, load_inverters
+from plant.convert import single_diode, thermal, inverter
+
+asof = date(2026, 12, 19)
+
+catalog = default_catalog()                      # transformers and conductor
+catalog.add(load_modules(on=asof).records)       # fetched and cached
+catalog.add(load_inverters(on=asof).records)
+
+module = catalog.resolve(
+    SKUClass.MODULE, bifacial=True, stc_w=Between(550, 650),
+    prefer=Max("efficiency_stc"),
+)
+unit = catalog.resolve(
+    SKUClass.INVERTER, paco_w=Between(1e6, 2e6), prefer=Max("paco_w"),
+)
+xfmr = catalog.resolve(
+    SKUClass.TRANSFORMER, primary_kv=34.5, prefer=Near("kva", 2500),
+)
+
+cell = thermal.sapm_cell(poa_global=950.0, temp_air=34.0, wind_speed=1.4)
+point = single_diode.solve(module, effective_irradiance=935.0, temp_cell=cell)
+
+# 2.05 kW of core loss runs 8,760 h/yr whether the plant generates or not.
+xfmr.no_load_mwh_per_year()     # 17.96 MWh, per pad-mount, per year
+xfmr.x_over_r                   # 9.34, derived from %Z and load loss
+```
+
+Two design decisions run through all of it.
+
+**Losses come from parts, not percentages.** `TransformerSKU` carries no-load
+and load loss separately, because the first runs 8,760 hours a year and the
+second scales with the square of loading — so for a PV plant, which spends
+most of its generating hours well below rating, the constant term is the
+larger of the two over most of the year. A flat "transformer efficiency 99%"
+derate cannot say that, and cannot locate the roughly 359 MWh/yr that twenty
+2500 kVA pad-mounts burn on a 100 MW plant before a single electron leaves
+the array.
+
+**Failure reports margins.** A lookup that matches nothing says how many parts
+each constraint admits on its own and how many survive the constraints in
+order:
+
+```
+no transformer matches, out of 8 in the catalog:
+  primary_kv == 12.47: 0 of 8 alone, 0 cumulative
+  kva in [2400, 2600]: 1 of 8 alone, 0 cumulative
+  first constraint to empty the set: primary_kv == 12.47
+```
+
+"Nineteen parts match the voltage and none match the rating" is a different
+problem from "no part matches the voltage", and a bare `KeyError`
+distinguishes neither. The interconnection screens in phase 5 report
+pass/fail the same way, with the margin on each screen, because "fails screen
+2 by 3%" is a different project from "fails by 60%".
+
+## Validation
+
+Everything downstream is built on the conversion physics, so it is validated
+before anything is built on it. `benchmarks/pvlib_crosscheck.py` compares
+every model against `pvlib` over the whole CEC library — 21,640 modules at 7
+irradiances × 6 cell temperatures, and 2,343 inverters swept in power and
+voltage — and writes [`docs/pvlib-crosscheck.md`](docs/pvlib-crosscheck.md).
+`tests/test_pvlib.py` gates the published tolerances so a number in the
+documentation cannot quietly stop being true.
+
+The agreement is round-off: cell temperature and the ASHRAE modifier are
+bit-identical, the physical IAM differs at 6e-16, the inverter model at zero
+over 128,865 points, and the single-diode curve points at 6e-8 relative —
+that last one being the maximum-power search tolerance rather than the
+physics, since both implementations solve the diode equation exactly through
+Lambert W and then search for the voltage that maximizes power.
+
+The tests do not lean on that comparison, though. The strongest check needs no
+reference implementation at all: a solved point must satisfy the equation it
+was solved from, which `tests/test_single_diode.py` asserts directly to a part
+in 10⁹ of the current flowing.
+
+### What the cross-check found
+
+A bug, which is the point of running one. The Sandia model's starting power
+`B = Pso(1 + C2·Vr)` goes **negative** inside the MPPT window for 8 of the
+2,343 CEC inverters — the Yaskawa Solectria XGI 1500 sits at `B = −36.7 W` at
+the bottom of its 860 V window. Thresholding the night-tare condition on `B`
+means zero DC power fails the test, the polynomial is evaluated instead, and
+the model reports 36 W of AC power from no DC input at all. The threshold
+belongs on the uncorrected `Pso`, which is what SAND2007-5036 specifies.
+Fixed, and `tests/test_convert.py` now checks the whole MPPT window rather
+than the fitting voltage, because the fitting voltage is exactly where the
+problem does not appear.
+
+### What the CEC data turned out to be
+
+The SKU layer was specified as "ingestion pipelines, not a one-time scrape,
+because the data decays". Three things the ingestion found, all of which
+would have been invisible to a table copied in once:
+
+**The module list does not date its parts.** All 21,677 rows carry the same
+`Date` (`6/23/2026`) and the same `Version` (`2026.7.3`), so that column dates
+the export and not the products. A staleness policy applied to it would report
+every module in the list as current. The ingestion detects the condition —
+same date on every row means a file stamp, differing dates mean part listings
+— and the records come back `UNDATED` rather than flatteringly fresh. If the
+CEC starts publishing per-part dates, the same code picks them up.
+
+**43% of the inverter list is undated too.** 1,016 of 2,343 rows carry the
+literal string `NaN` in `CEC_Date` and one more carries a single space. The
+dated remainder spans 2018 to 2025: as of 2026-12-19, 515 are fresh, 530
+aging and 281 stale.
+
+**36 module names appear twice, with different parameter fits.** Same
+nameplate, two separate single-diode fits — `a_ref` 1.536 against 1.491 for
+one of the Hanwha Qcells rows, and eight other parameters along with it.
+`Name` is the only identifier the list has, so both cannot be kept; the first
+in file order wins and the second is rejected with the parameters that
+differ. Plus one row (`Heliene 60M305`) with a blank cell count, which is
+unusable. 37 rejections out of 21,677, each with a reason, counted and
+reported — because a `try: except: continue` turns a change in the source's
+formatting into a quietly smaller catalog.
+
+**And the fit does not always reproduce its own nameplate.** Comparing `p_mp`
+at STC against the list's own `STC` column over 21,640 modules: median
+residual +0.04%, 95th percentile 0.71% — but 179 modules are out by more than
+2% and 37 by more than 5%, the worst by 24%. On those rows the nameplate is
+internally consistent (`V_mp × I_mp` equals `STC` to a tenth of a watt) and
+the parameter set is what fails, so a design that resolves to one of them will
+understate its own output by a fifth. `pvlib` reproduces the same discrepancy
+to round-off, so this is the CEC's fit and not an implementation error. It is
+also the floor on how well any model built from these parameters can agree
+with the part it was handed, which makes any validation claiming tighter
+agreement than that suspect.
+
+## Conventions
+
+Shared with the rest of the suite:
+
+- **Every number in the documentation is reproducible** by a script in the
+  repository. None are transcribed.
+- **Caveats sit next to the result they qualify.** Where a method stops
+  working, the documentation says so.
+- **Tests assert properties** — signs, conservations, limits, identities —
+  rather than numbers captured from a previous run. 159 of them, doctests
+  included — the examples in the docstrings are executed, not trusted.
+
+Specific to this package:
+
+- **Representative is a flag, not a disclaimer in prose.** There is no public
+  list for a 2500 kVA pad-mount and manufacturer datasheets are generally not
+  redistributable, so `plant.sku.passive` ships values assembled from the
+  governing standards with
+  `Provenance.representative = True`. A report must be able to say that a
+  number is a plausible value for the class rather than a quote, and every
+  field is a constructor argument so a real factory acceptance test displaces
+  it in one line.
+- **Dates are arguments, never clock reads.** `staleness(asof)` is required
+  rather than defaulted, because a study that gives a different answer
+  depending on the day it was run is not reproducible.
+- **Ties break on the key.** Two parts equally close to 2500 kVA resolve to
+  the same one on every run and on every machine.
+
+## Overlap worth naming
+
+`pack.equipment` already implements the Sandia inverter model and a loader for
+the CEC inverter CSV, including the CEC weighted efficiency that this package
+does not have. The duplication is real. The reasons `plant` has its own are
+that it needs module ingestion as well, which `pack` has none of; that it
+needs per-row provenance, staleness and duplicate detection, which `pack`'s
+loader does not carry; and that it enforces the MPPT window, which `pack` does
+not. Consolidating the inverter half into one place is a live option and is
+noted rather than quietly left as two implementations of one model.
+
+## Layout
+
+```
+src/plant/
+  sku/          records, CEC ingestion, standards tables, the resolver
+  convert/      single-diode, thermal, IAM, inverter
+  resource/     not written - phase 3
+  electrical/   not written - phase 2
+  dss/          not written - phase 4
+  interconnect/ not written - phase 5
+  econ/         not written - phase 6
+  risk/         not written - phase 7
+  hazard/       not written - phase 3
+benchmarks/     the pvlib cross-check
+docs/           ROADMAP.md, pvlib-crosscheck.md
+tests/
+```
