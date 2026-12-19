@@ -1,24 +1,57 @@
-"""Utility-scale PV plant modelling from parts.
+"""Generation and storage plant modelling, from parts, across technologies.
 
-The claim this package is built around is not "a better SAM". It is the
-interconnection and equipment detail SAM omits, priced: the electrical
-network between the module and the point of interconnection, the parts that
-network is made of, the screens the interconnection has to pass, and the
-risk attached to all of it.
+The claim is the interconnection and equipment detail that plant models
+omit, priced — and the breadth to apply it to whatever is actually being
+interconnected.
 
-The feasibility argument is reuse. Four things do not exist anywhere in the
-suite and are written here - PV conversion physics, the plant electrical
-network, the equipment database and the interconnection screens. Everything
-else is consumed: resource and hazard forcing from ``hzrd``, storage physics
-from ``pack``, merchant dispatch from ``arb``, prices from ``mkt``, price
-scenarios from ``nodal``, generation quantiles from ``firm``, tails and
-scoring from ``filt``, fragility and capital allocation from ``rsk``, and
-figures and panels from ``plat``.
+**Breadth and depth are not a trade here, because the depth is in the shared
+layer.** A pumped-hydro scheme, a compressed-air cavern, a hydrogen
+cogeneration plant and a PV array differ above the terminal and are identical
+below it: they all need a collection network with real impedances, a step-up
+with two separately stated losses, a short-circuit contribution the
+interconnecting utility will ask about, and a capital stack. Writing that once
+and giving every technology access to it costs less than writing a tenth
+technology's conversion physics. The usual reason a plant model is narrow is
+that it was built around one technology's internals; this one is built around
+the seam.
 
-**Scope is narrow on purpose.** Utility-scale PV plus storage. No CSP, no
-geothermal, no marine, no biomass. One host feeder, one point of
-interconnection. Narrow and deep is the opposite of SAM's breadth, and it is
-the only version of this that is finishable.
+Technologies
+------------
+
+:mod:`plant.tech` holds anything the model can carry, as one of three things —
+a :class:`~plant.tech.base.Generator`, a :class:`~plant.tech.base.Store`, or a
+:class:`~plant.tech.base.FuelConverter` — and the interesting plants are more
+than one at once. A diabatic compressed-air plant is a store *and* a fuel
+converter, because the air comes back out of the cavern cold. A solar-thermal
+plant with storage is a generator, a thermal store and a steam turbine.
+
+Built today: photovoltaic conversion; lithium batteries in four chemistries,
+as an adapter onto ``pack`` and ``arb`` rather than a third implementation of
+cell physics; iron-air; pumped hydro; diabatic and adiabatic compressed air;
+liquid air; flywheels; gravity; and two-tank thermal storage.
+
+**The claim the technology layer is built around.** Storage is universally
+quoted as ``power, energy, round-trip efficiency``, and that triple makes
+every technology look like the same object. Measured, they are not: pumped
+hydro's efficiency moves 14 points across its *load* range and 0.3 points
+across its state of charge, while a compressed-air cavern's moves the other
+way and mostly with state of charge. A flywheel at 0.81 round trip loses 18%
+of its energy a day. :meth:`~plant.tech.base.Store.linearize` produces the
+constant a dispatch optimizer needs and reports the spread it is hiding, so a
+dispatch built on it can be checked rather than trusted. See
+``docs/storage-comparison.md``.
+
+Reuse
+-----
+
+Resource and hazard forcing from ``hzrd``, storage physics and condition
+monitoring from ``pack``, merchant dispatch and capture rate from ``arb``,
+prices from ``mkt``, price scenarios from ``nodal``, generation quantiles from
+``firm``, tails and scoring from ``filt``, fragility and capital allocation
+from ``rsk``, figures and panels from ``plat``. What is written here is what
+does not exist anywhere else: the conversion physics, the equipment database,
+the plant electrical network, the interconnection screens and the technology
+envelopes.
 
 What is implemented today
 -------------------------
@@ -30,15 +63,30 @@ What is implemented today
     when a lookup fails.
 
 :mod:`plant.convert`
-    Conversion physics: the CEC single-diode model, Sandia and Faiman cell
-    temperature, the incidence angle modifier, and the Sandia inverter model
-    with its MPPT window enforced.
+    Photovoltaic conversion physics: the CEC single-diode model, Sandia and
+    Faiman cell temperature, the incidence angle modifier, and the Sandia
+    inverter model with its MPPT window enforced.
 
-Everything else named in ``docs/ROADMAP.md`` - the electrical network,
-OpenDSS coupling, the ``hzrd`` bridge, the interconnection screens, the
-economics, the ``rsk`` coupling and the panel - is not written yet. The
-module directories exist and are empty, which is a statement of intent
-rather than of progress.
+:mod:`plant.electrical`
+    The plant electrical network, string to point of interconnection. The
+    array solved as one circuit so wiring resistance moves the operating
+    point rather than being subtracted from it, a backward-forward power flow
+    on the radial collection system, and a loss waterfall that closes exactly.
+
+:mod:`plant.hazard`
+    The ``hzrd`` bridge: the exposure map with its performance-or-survival
+    channel, soiling, snow, stow and ambient derates, and a fragility layer
+    that refuses to answer until it has been calibrated.
+
+:mod:`plant.tech`
+    The technology layer: generators, stores and fuel converters, with the
+    state-dependent physics that distinguishes them.
+
+Everything else named in ``docs/ROADMAP.md`` - the remaining technologies
+(solar thermal, hydrogen fuel cells and cogeneration, wind, the PV
+arrangements beyond fixed tilt), OpenDSS coupling, the interconnection
+screens and the equipment they imply, the economics and the panel - is not
+written yet.
 
 Validation
 ----------

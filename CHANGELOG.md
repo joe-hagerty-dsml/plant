@@ -6,7 +6,28 @@ All notable changes to `plant` are recorded here, following
 
 ## [Unreleased]
 
+### Changed
+
+- **Scope.** The package was fixed at utility-scale PV plus storage, on the
+  argument that breadth was not reproducible. That was wrong and is reversed.
+  The depth is in the shared layer, not in the conversion physics: phases 1 to
+  3 built an electrical network, a loss waterfall and a hazard bridge, and only
+  the single-diode model knew it was PV. `plant.tech` is the correction.
+
 ### Added
+
+- `plant.tech`: the technology layer. Every technology is a generator, a store
+  or a fuel converter, and the interesting plants are more than one at once.
+  Implemented: lithium batteries in four chemistries as an adapter onto `pack`
+  and `arb`, iron-air, pumped hydro, diabatic and adiabatic compressed air,
+  liquid air, flywheel, gravity and two-tank thermal storage - each with the
+  state-dependent physics that distinguishes it rather than a shared
+  efficiency number.
+- `Store.linearize()`, which produces the constant-efficiency triple
+  `arb.dispatch` needs and reports the spread it is hiding, across both state
+  of charge and load.
+- `benchmarks/storage_comparison.py` and `docs/storage-comparison.md`: every
+  technology measured on the same terms.
 
 - `plant.sku`: the equipment database. Frozen, typed records for modules,
   inverters, transformers and conductor, each carrying `Provenance` - source,
@@ -64,6 +85,19 @@ All notable changes to `plant` are recorded here, following
   inside the MPPT window for 8 of the 2,343 CEC inverters, which made the
   model report AC power from zero DC input for those units. Found by the
   `pvlib` cross-check.
+
+### Notes on the technology layer
+
+- The dimension that matters is not the same for every technology. Pumped
+  hydro's round-trip efficiency moves 0.003 across its state of charge and
+  0.145 across its load; a compressed-air cavern's moves 0.077 across state of
+  charge. The first version of the storage docstring asserted the opposite for
+  pumped hydro and `benchmarks/storage_comparison.py` corrected it.
+- Standing loss ranks storage more usefully than round-trip efficiency does. A
+  flywheel at 0.81 round trip loses 18% of its energy a day and gives back less
+  than an iron-air cell at half the efficiency over a four-hour hold.
+- `gravity` is the control case, flat in both spread dimensions and exactly
+  zero standing loss, so the method can be seen not to be measuring itself.
 
 ### Notes on the phase 3 bridge
 

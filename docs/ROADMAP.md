@@ -1,13 +1,94 @@
 # Roadmap
 
-The claim is not "a better SAM". It is **the interconnection and equipment
-detail SAM omits, priced**. That is measurable, it is not being done
-elsewhere, and it is where a power-systems background is the differentiator.
+The claim is **the interconnection and equipment detail that plant models
+omit, priced — across whatever is actually being interconnected.**
 
-Scope is fixed at the start and deliberately narrow: **utility-scale PV plus
-storage**. No CSP, no geothermal, no marine, no biomass. One host feeder, one
-point of interconnection. Narrow and deep is the opposite of SAM's breadth and
-it is the only version of this that gets finished.
+## The scope changed, and why
+
+The first version of this document fixed scope at utility-scale PV plus
+storage and argued that breadth was not reproducible. That was the wrong call
+and it has been reversed.
+
+The reason it was wrong: **the depth is in the shared layer, not in the
+conversion physics.** Phases 1 to 3 built a single-diode model, an electrical
+network, a loss waterfall and a hazard bridge, and only the first of those
+knew it was PV. A pumped-hydro scheme and a hydrogen cogeneration plant need
+the same collection network, the same two-term transformer losses, the same
+short-circuit screen and the same capital stack — so the marginal cost of a
+tenth technology is one envelope and one set of conversion curves, against a
+shared layer that is already written. Narrowness bought nothing.
+
+What it did buy was an architecture built around one technology's internals,
+which is the usual reason a plant model stays narrow. :mod:`plant.tech` is the
+correction: every technology is a **generator**, a **store** or a **fuel
+converter**, the plant layers talk to those interfaces, and the interesting
+plants are more than one at once.
+
+## Technology coverage
+
+| technology | state | notes |
+|---|---|---|
+| photovoltaic | **done** | cross-checked against `pvlib` over the whole CEC library |
+| lithium battery, 4 chemistries | **done** | adapter onto `pack` and `arb` |
+| iron-air | **done** | 100 h, 50% round trip, hydrogen evolution near full |
+| pumped hydro | **done** | head and part-load dependence |
+| compressed air, diabatic + adiabatic | **done** | pressure, throttling, fuel |
+| liquid air | **done** | liquefaction and boil-off |
+| flywheel | **done** | flat efficiency, 18%/day standing loss |
+| gravity | **done** | the control case |
+| thermal store | **done** | contains a Rankine efficiency, flagged |
+| solar thermal: trough, tower, linear Fresnel, dish | not started | the receiver, the field, the power block |
+| hydrogen: electrolyzer, fuel cell, turbine, cogeneration | not started | including duty classes — peaker, baseload, cogen |
+| wind | not started | `firm` has the generation quantiles already |
+| PV arrangements: single-axis, dual-axis, bifacial, floating, agrivoltaic | not started | needs the transposition model from the rest of phase 3 |
+| geothermal, biomass, marine | not started | named so the omission is explicit |
+
+## Interconnection — the part the whole thing is for
+
+Expanded well beyond the original phase 5, because this is what the package
+claims and the claim is about equipment, not screens. Three interconnection
+paths, each implying different equipment and a different economic model:
+
+**Direct site interconnection.** Behind a single customer's meter or at a
+dedicated substation. No network upgrade, a station transformer, and the
+economics of avoided retail rate rather than a market price.
+
+**Transmission interconnection.** The FERC large-generator path, or the
+equivalent state process. Implies a POI switchyard, line terminals, breaker
+positions in the right configuration (ring bus, breaker-and-a-half), relaying,
+communications to the control centre, metering to settlement standard, and
+whatever network upgrades the study assigns. Economics follow the ISO: energy
+and ancillary co-optimization where there is a market, an avoided-cost tariff
+where there is not.
+
+**Distribution interconnection.** FERC fast-track or Rule 21 and their state
+equivalents, with the 15%-of-peak-load screen, the 10× line-section screen and
+the rest of the ladder. Implies reclosers, direct transfer trip where
+anti-islanding cannot be demonstrated, a dedicated transformer, possibly a
+line extension, and voltage regulation equipment the hosting-capacity analysis
+calls for.
+
+What has to be modelled for each, and is not yet:
+
+- **The equipment the requirement implies, as parts.** A direct transfer trip
+  scheme is a cost and a lead time; so is a breaker position; so is a
+  second relaying path. The SKU layer is where those belong and it already
+  holds transformers and conductor.
+- **The screens, with margins.** Pass/fail is useless; "fails screen 2 by 3%"
+  is a different project from "fails by 60%".
+- **Short-circuit contribution by technology.** This is where
+  `Capability.INVERTER_BASED` earns its place: a current-limited resource
+  contributes 1.1-1.5 pu and a synchronous machine 5-7, so a PV plant and a
+  pumped-hydro scheme of the same rating are not the same interconnection
+  problem at all.
+- **Inertia and weak-grid screens.** Short-circuit ratio at the POI, and who
+  provides inertia — which the capability flags already answer.
+- **The economic model per market.** Energy and ancillary co-optimization,
+  capacity accreditation (which turns on *duration*, and differs by ISO),
+  interconnection cost allocation, and the generation stack the resource is
+  displacing.
+
+## Phases
 
 ## Phases
 
@@ -18,10 +99,11 @@ it is the only version of this that gets finished.
 | 2 | Plant electrical network | **done** |
 | 3 | `hzrd` bridge: forcing, exposure, performance derates | **partly done** |
 | 4 | OpenDSS + QSTS | not started |
-| 5 | Interconnection screens | not started |
+| 5 | Interconnection: screens, implied equipment, market economics | not started |
 | 6 | Economics | not started |
 | 7 | `rsk` coupling | not started |
 | 8 | The Panel | not started |
+| T | Technology layer: generators, stores, fuel converters | **partly done** |
 
 The ordering is a dependency chain, not a preference. Phase 0 came first
 because every loss and every dollar downstream resolves to a part, and
@@ -308,9 +390,10 @@ reads later as an oversight.
 
 ## Honest cautions
 
-- **SAM is roughly two decades of NREL work on a C++ compute core.** "Deeper"
-  is bigger, not smaller. The suite reuse is a genuine multiplier, but this is
-  a multi-month build even scoped to PV plus storage.
+- **This is a multi-month build and the technology list makes it longer.**
+  The shared layer is what makes each additional technology cheap, but
+  "cheap" is still an envelope, a set of conversion curves, a validation
+  document and a test file each.
 - **The SKU database is data curation, not coding**, and it decays. Phase 0
   shipped the ingestion and the staleness policy rather than a table, which is
   the right shape — but the curation itself is a standing cost, and the first
