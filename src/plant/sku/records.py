@@ -75,10 +75,19 @@ __all__ = [
     "DEFAULT_STALENESS",
     "Provenance",
     "SKU",
+    "Cost",
     "ModuleSKU",
     "InverterSKU",
     "TransformerSKU",
     "ConductorSKU",
+    "BreakerSKU",
+    "RecloserSKU",
+    "FuseSKU",
+    "RelaySKU",
+    "InstrumentTransformerSKU",
+    "TrackerSKU",
+    "RotatingMachineSKU",
+    "ElectrochemicalStackSKU",
 ]
 
 
@@ -100,6 +109,18 @@ class SKUClass(StrEnum):
     COMBINER = "combiner"
     SWITCHGEAR = "switchgear"
     RELAY = "relay"
+    BREAKER = "breaker"
+    RECLOSER = "recloser"
+    FUSE = "fuse"
+    INSTRUMENT_TRANSFORMER = "instrument_transformer"
+    TURBINE = "turbine"
+    PUMP = "pump"
+    COMPRESSOR = "compressor"
+    ELECTROLYZER = "electrolyzer"
+    FUEL_CELL = "fuel_cell"
+    HELIOSTAT = "heliostat"
+    RECEIVER = "receiver"
+    FOUNDATION = "foundation"
 
 
 class Staleness(StrEnum):
@@ -193,7 +214,30 @@ DEFAULT_STALENESS: dict[SKUClass, StalenessPolicy] = {
     SKUClass.TRACKER: StalenessPolicy(warn_after_days=1095, stale_after_days=2555),
     SKUClass.COMBINER: StalenessPolicy(warn_after_days=1825, stale_after_days=3650),
     SKUClass.SWITCHGEAR: StalenessPolicy(warn_after_days=2555, stale_after_days=5475),
+    # A numerical relay's hardware outlives several firmware generations, and
+    # it is the firmware that carries the curve library - so the horizon is
+    # shorter than the metal would suggest.
     SKUClass.RELAY: StalenessPolicy(warn_after_days=1825, stale_after_days=3650),
+    SKUClass.BREAKER: StalenessPolicy(warn_after_days=2555, stale_after_days=5475),
+    SKUClass.RECLOSER: StalenessPolicy(warn_after_days=2190, stale_after_days=4380),
+    # A fuse link is a fuse link. The curve has not changed in decades.
+    SKUClass.FUSE: StalenessPolicy(warn_after_days=3650, stale_after_days=7300),
+    SKUClass.INSTRUMENT_TRANSFORMER: StalenessPolicy(
+        warn_after_days=2555, stale_after_days=5475
+    ),
+    # Rotating machinery is engineered per project and the catalogue entry is
+    # a class representative rather than a product.
+    SKUClass.TURBINE: StalenessPolicy(warn_after_days=3650, stale_after_days=7300),
+    SKUClass.PUMP: StalenessPolicy(warn_after_days=3650, stale_after_days=7300),
+    SKUClass.COMPRESSOR: StalenessPolicy(warn_after_days=3650, stale_after_days=7300),
+    # The two classes moving fastest in the whole database: electrolyzer and
+    # fuel cell cost and performance have changed materially year on year, so
+    # a two-year-old entry is already suspect.
+    SKUClass.ELECTROLYZER: StalenessPolicy(warn_after_days=365, stale_after_days=1095),
+    SKUClass.FUEL_CELL: StalenessPolicy(warn_after_days=365, stale_after_days=1095),
+    SKUClass.HELIOSTAT: StalenessPolicy(warn_after_days=1095, stale_after_days=2555),
+    SKUClass.RECEIVER: StalenessPolicy(warn_after_days=1825, stale_after_days=3650),
+    SKUClass.FOUNDATION: StalenessPolicy(warn_after_days=3650, stale_after_days=7300),
 }
 
 
@@ -272,6 +316,105 @@ class Provenance:
 
 
 @dataclass(frozen=True)
+class Cost:
+    """What a part costs, with everything needed to know whether to believe it.
+
+    **Cost data decays faster than equipment data and is treated accordingly.**
+    A transformer's impedance is the same number it was in 2015; its price is
+    not, and between 2021 and 2024 large-transformer lead times roughly tripled
+    while prices rose by more than half. So a cost carries its own year, its
+    own source and its own basis, and :meth:`escalate` will not silently move
+    it across years without being told the index to use.
+
+    Parameters
+    ----------
+    amount:
+        In ``currency``, for one ``basis`` unit.
+    basis:
+        What the amount buys: ``"each"``, ``"per_kva"``, ``"per_m"``,
+        ``"per_kw"``, ``"per_kwh"``. Carried as text because the right basis
+        differs by class and a single convention would force absurd ones -
+        a breaker is priced each and a conductor per metre, and neither is
+        usefully expressed in the other's unit.
+    year:
+        The cost year. Required: an undated cost is a number with no meaning.
+    scope:
+        What is included. ``"equipment"`` is the bare part; ``"installed"``
+        adds labour, foundation and commissioning and is typically 1.4 to 2.2
+        times the equipment cost for substation plant. Mixing the two across
+        a capital stack is the most common way an estimate comes out 40% low.
+    lead_time_weeks:
+        Carried alongside the price because for several of these classes it
+        is the binding constraint rather than the cost. A large GSU at 120
+        weeks decides a project schedule in a way its price does not.
+    source:
+        Where the figure came from. Required for the same reason the
+        fragility calibration requires one.
+    """
+
+    amount: float
+    basis: str
+    year: int
+    currency: str = "USD"
+    scope: str = "equipment"
+    lead_time_weeks: float | None = None
+    source: str = ""
+
+    def __post_init__(self) -> None:
+        if self.amount < 0:
+            raise ValueError("cost cannot be negative")
+        if not self.source:
+            raise ValueError(
+                "a Cost needs a source. An untraceable price is a number with "
+                "no meaning, and it will be quoted anyway."
+            )
+        if self.scope not in {"equipment", "installed"}:
+            raise ValueError(
+                f"scope must be 'equipment' or 'installed', not {self.scope!r}. "
+                "Mixing the two across a capital stack is the usual way an "
+                "estimate comes out low."
+            )
+
+    def escalate(self, to_year: int, *, index: dict[int, float]) -> Cost:
+        """Move the cost to another year using an explicit index.
+
+        The index is an argument and has no default. A general inflation
+        figure is the wrong deflator for electrical plant - the producer
+        price index for power transformers moved more than twice general
+        inflation between 2021 and 2024 - and picking one silently would
+        bury the single largest assumption in a capital estimate.
+        """
+        for year in (self.year, to_year):
+            if year not in index:
+                raise KeyError(
+                    f"the index has no value for {year}; it covers "
+                    f"{sorted(index)}. Escalating across a gap would be "
+                    "interpolating the assumption that matters most."
+                )
+        factor = index[to_year] / index[self.year]
+        return Cost(
+            amount=self.amount * factor,
+            basis=self.basis,
+            year=to_year,
+            currency=self.currency,
+            scope=self.scope,
+            lead_time_weeks=self.lead_time_weeks,
+            source=f"{self.source}, escalated from {self.year} by {factor:.3f}",
+        )
+
+    def describe(self) -> str:
+        lead = (
+            f", {self.lead_time_weeks:g} week lead"
+            if self.lead_time_weeks is not None
+            else ""
+        )
+        return (
+            f"{self.currency} {self.amount:,.0f} {self.basis} "
+            f"({self.year}, {self.scope}{lead})"
+        )
+
+
+@dataclass(frozen=True)
 class SKU:
     """A part: an identity, a class, and the provenance of its numbers.
 
@@ -293,6 +436,7 @@ class SKU:
     provenance: Provenance
     manufacturer: str = ""
     model: str = ""
+    cost: Cost | None = None
 
     def staleness(
         self, asof: date, policy: StalenessPolicy | None = None
@@ -638,3 +782,376 @@ class ConductorSKU(SKU):
         """
         r = self.r_at(temp_c) if temp_c is not None else self.r_ohm_per_km
         return (np.asarray(r) + 1j * self.x_ohm_per_km) * (length_m / 1000.0)
+
+
+# ==========================================================================
+# Protection and switching
+# ==========================================================================
+
+
+@dataclass(frozen=True)
+class BreakerSKU(SKU):
+    """A circuit breaker, as the interconnection study asks about it.
+
+    The parameters that matter here are not the ones a catalogue leads with.
+    A breaker's voltage and continuous rating are rarely binding on a
+    generation interconnection; its **interrupting rating** against the
+    available fault current is, and so is its **interrupting time**, which
+    sets the coordinating interval every upstream device has to respect.
+
+    Parameters
+    ----------
+    interrupting_ka:
+        Symmetrical interrupting rating. The number the short-circuit study
+        is run to check, and the reason adding a synchronous machine to a
+        circuit can require replacing switchgear that was adequate the day
+        before.
+    interrupting_cycles:
+        Contact parting plus arcing, in 60 Hz cycles. Three cycles is modern
+        vacuum or SF6; five is older. It enters the coordinating time
+        interval directly, so a five-cycle breaker upstream of a relay costs
+        33 ms of margin that a three-cycle one does not.
+    close_latch_ka:
+        Peak momentary withstand. Distinct from interrupting rating and
+        checked separately, because a breaker can be rated to carry a fault
+        it cannot break.
+    mechanism:
+        ``"spring"``, ``"magnetic"``, ``"hydraulic"``. Decides the
+        maintenance interval and the failure mode; a spring mechanism that
+        has not operated in four years is the classic failure-to-trip.
+    reclosing:
+        Whether the breaker supports automatic reclosing. On a generation
+        interconnection this is usually a *problem* rather than a feature:
+        reclosing into an energized island damages machines, which is why
+        the utility asks for direct transfer trip.
+    bil_kv:
+        Basic insulation level.
+    """
+
+    voltage_class_kv: float = 0.0
+    continuous_a: float = 0.0
+    interrupting_ka: float = 0.0
+    close_latch_ka: float = 0.0
+    interrupting_cycles: float = 3.0
+    mechanism: str = "spring"
+    reclosing: bool = False
+    bil_kv: float = 0.0
+    insulating_medium: str = "vacuum"
+
+    @property
+    def interrupting_time_s(self) -> float:
+        """Interrupting time in seconds, which is what coordination uses."""
+        return self.interrupting_cycles / 60.0
+
+    def withstands(self, fault_ka: float) -> bool:
+        """Whether this breaker can interrupt a stated fault current.
+
+        Checks the interrupting rating only. The momentary withstand is a
+        separate question with a separate answer, and a helper that merged
+        the two would hide the case where a breaker can carry what it cannot
+        break.
+        """
+        return fault_ka <= self.interrupting_ka
+
+
+@dataclass(frozen=True)
+class RecloserSKU(SKU):
+    """A recloser, which is a breaker with a sequence and an opinion.
+
+    On a distribution interconnection the utility's recloser is usually the
+    device the plant has to coordinate against, and its **sequence** is as
+    important as its curve: two fast operations then two delayed ones is a
+    different coordination problem from one fast and three delayed, because
+    the fast curve is the one a downstream fuse has to survive.
+
+    Parameters
+    ----------
+    fast_operations, delayed_operations:
+        The sequence. ``2`` and ``2`` is the common default.
+    reclose_intervals_s:
+        Dead times between operations. The first is typically short enough
+        that a generator cannot have detected the island and tripped, which
+        is precisely why direct transfer trip gets required.
+    """
+
+    voltage_class_kv: float = 0.0
+    continuous_a: float = 0.0
+    interrupting_ka: float = 0.0
+    fast_operations: int = 2
+    delayed_operations: int = 2
+    reclose_intervals_s: tuple[float, ...] = field(default_factory=tuple)
+    control: str = "electronic"
+
+    @property
+    def total_operations(self) -> int:
+        return self.fast_operations + self.delayed_operations
+
+    @property
+    def first_reclose_s(self) -> float:
+        """The dead time that decides whether islanding can be detected."""
+        return self.reclose_intervals_s[0] if self.reclose_intervals_s else 0.0
+
+
+@dataclass(frozen=True)
+class FuseSKU(SKU):
+    """A fuse link, carrying the two curve fits rather than one.
+
+    See :class:`plant.sku.protection.FuseCurve` for why two: the minimum-melt
+    curve is what an upstream device must stay above and the total-clear
+    curve is what a downstream device must stay below, and a fuse
+    represented by one curve coordinates on paper and blows in the field.
+    """
+
+    voltage_class_kv: float = 0.0
+    rated_a: float = 0.0
+    link_type: str = "K"
+    interrupting_ka: float = 0.0
+    min_melt_coefficient: float = 0.0
+    min_melt_exponent: float = 0.0
+    total_clear_coefficient: float = 0.0
+    total_clear_exponent: float = 0.0
+    speed_ratio: float = 7.0
+
+    def curve(self):
+        """Build the two-curve model this record describes."""
+        from plant.sku.protection import FuseCurve  # noqa: PLC0415
+
+        return FuseCurve(
+            rated_a=self.rated_a,
+            min_melt_coefficient=self.min_melt_coefficient,
+            min_melt_exponent=self.min_melt_exponent,
+            total_clear_coefficient=self.total_clear_coefficient,
+            total_clear_exponent=self.total_clear_exponent,
+            speed_ratio=self.speed_ratio,
+            label=self.key,
+        )
+
+
+@dataclass(frozen=True)
+class RelaySKU(SKU):
+    """A protective relay, by the elements it has and the curves it can make.
+
+    Parameters
+    ----------
+    elements:
+        ANSI device numbers the relay implements: ``50`` instantaneous
+        overcurrent, ``51`` time overcurrent, ``27``/``59`` under/over
+        voltage, ``81`` frequency, ``25`` synchronism check, ``32``
+        directional power, ``67`` directional overcurrent, ``21`` distance,
+        ``87`` differential. **This list is what decides whether a plant can
+        satisfy an interconnection requirement at all** — a utility asking
+        for directional overcurrent cannot be answered with a relay that has
+        no ``67``, however good its curves are.
+    curve_standards:
+        Which standards' curve libraries the firmware carries. A relay with
+        only IEC curves cannot be set to an IEEE characteristic, and a
+        coordination study that assumed otherwise has to be redone.
+    communications:
+        Protocols, which decide whether direct transfer trip can be
+        implemented over the relay or needs a separate scheme.
+    """
+
+    elements: tuple[int, ...] = field(default_factory=tuple)
+    curve_standards: tuple[str, ...] = field(default_factory=tuple)
+    communications: tuple[str, ...] = field(default_factory=tuple)
+    inputs: int = 0
+    outputs: int = 0
+
+    def has(self, *device_numbers: int) -> bool:
+        """Whether the relay implements every element asked for."""
+        return set(device_numbers) <= set(self.elements)
+
+    def missing(self, *device_numbers: int) -> tuple[int, ...]:
+        """Which requested elements it does not have.
+
+        Returned rather than just a boolean, because the interconnection
+        answer is "this relay cannot do 67 or 32", not "no".
+        """
+        return tuple(sorted(set(device_numbers) - set(self.elements)))
+
+
+@dataclass(frozen=True)
+class InstrumentTransformerSKU(SKU):
+    """A current or voltage transformer, for metering and for protection.
+
+    The two duties are different and a part suited to one is usually wrong
+    for the other: a metering CT is accurate at load current and saturates
+    in a fault, and a protection CT is the reverse. ``accuracy_class``
+    carries which, and ``saturation_factor`` is what decides whether a
+    protection CT will reproduce the fault the relay is supposed to see.
+
+    Revenue metering accuracy is also a settlement question rather than an
+    engineering one: a 0.15-class meter and a 0.3-class meter differ by an
+    amount that is immaterial to protection and material to a decade of
+    energy settlement.
+    """
+
+    kind: str = "current"
+    ratio: str = ""
+    accuracy_class: str = ""
+    burden_va: float = 0.0
+    saturation_factor: float = 20.0
+    voltage_class_kv: float = 0.0
+    revenue_grade: bool = False
+
+
+# ==========================================================================
+# Trackers, machinery, stacks
+# ==========================================================================
+
+
+@dataclass(frozen=True)
+class TrackerSKU(SKU):
+    """A single-axis tracker, by the geometry and the limits that bind it.
+
+    Parameters
+    ----------
+    rotation_limit_deg:
+        Maximum rotation from horizontal. ±60° is standard; ±45° is a
+        shorter, cheaper row and gives up morning and evening energy.
+    gcr_range:
+        Ground coverage ratios the product supports. The lower bound is set
+        by the structure and the upper by self-shading at the rotation
+        limit, and the choice inside it is the single largest layout
+        decision on a tracker plant.
+    backtracking:
+        Whether the controller backtracks. Without it a dense array shades
+        itself for the first and last hour of every day, and the loss is
+        far larger than any collection loss.
+    stow_wind_ms, stow_angle_deg:
+        The threshold at which the controller goes to stow, and where it
+        goes. Both are what :func:`plant.hazard.performance.stow_derate`
+        needs, and the threshold is the one a hazard study turns on.
+    slope_tolerance_deg:
+        Maximum north-south grade the product tolerates without grading
+        work. The parameter that silently decides earthwork cost on rolling
+        terrain, and the reason a cheaper tracker can be the more expensive
+        plant.
+    bearing_type, motor_per_row:
+        Maintenance and failure-mode detail; a tracker with one motor per
+        row has a different availability profile from one with a shared
+        drive line.
+    """
+
+    rotation_limit_deg: float = 60.0
+    gcr_range: tuple[float, float] = (0.28, 0.50)
+    backtracking: bool = True
+    stow_wind_ms: float = 20.0
+    stow_angle_deg: float = 0.0
+    slope_tolerance_deg: float = 8.5
+    modules_per_row: int = 0
+    bearing_type: str = "spherical"
+    motor_per_row: bool = True
+    independent_row_control: bool = False
+
+    def supports_gcr(self, gcr: float) -> bool:
+        return self.gcr_range[0] <= gcr <= self.gcr_range[1]
+
+
+@dataclass(frozen=True)
+class RotatingMachineSKU(SKU):
+    """A turbine, pump, compressor or expander, by its efficiency curve.
+
+    One record type for all of them because the questions are the same: what
+    it is rated at, how efficient it is at its best point, where that point
+    is, and how fast it falls away. The ``machine`` field says which it is,
+    and the hydraulic ones carry a head range the electrical ones do not.
+
+    Parameters
+    ----------
+    best_efficiency, best_load_fraction, curvature:
+        The three numbers that make an efficiency curve. A Francis turbine
+        peaks near 0.85 of rated flow and falls away sharply below 0.4; a
+        pump in fixed-speed pumping mode is effectively a point. Those shapes
+        are what produce the part-load penalty that dominates pumped hydro's
+        round trip, and carrying them as data rather than as constants in the
+        technology class is what lets a real machine's curve be substituted.
+    min_load_fraction:
+        Minimum stable output. Not a soft limit: below it a hydraulic
+        machine cavitates and a steam turbine cannot hold vacuum.
+    inertia_constant_s:
+        Stored rotational energy over rating, in seconds. The number a
+        weak-grid or frequency-response study needs, and the reason a
+        synchronous machine and an inverter of the same rating are different
+        resources.
+    sub_transient_reactance_pu:
+        ``X"d``. What sets the machine's fault contribution — 5 to 7 times
+        rated current for a typical value of 0.15 to 0.20, against the 1.1
+        to 1.5 an inverter contributes. **This single parameter is why a
+        pumped-hydro scheme and a PV plant of the same rating are not the
+        same interconnection problem.**
+    """
+
+    machine: str = "turbine"
+    rated_power_w: float = 0.0
+    best_efficiency: float = 0.0
+    best_load_fraction: float = 0.85
+    curvature: float = 0.35
+    min_load_fraction: float = 0.3
+    head_min_m: float = 0.0
+    head_max_m: float = 0.0
+    speed_rpm: float = 0.0
+    inertia_constant_s: float = 0.0
+    sub_transient_reactance_pu: float = 0.0
+    start_time_s: float = 0.0
+
+    def efficiency_at(self, load_fraction: float) -> float:
+        """Efficiency at a load fraction, from the three-parameter curve."""
+        return max(
+            self.best_efficiency
+            * (1.0 - self.curvature * (load_fraction - self.best_load_fraction) ** 2),
+            0.0,
+        )
+
+    @property
+    def fault_contribution_pu(self) -> float:
+        """Fault current as a multiple of rated, from ``X"d``.
+
+        The reciprocal of sub-transient reactance, which is the first-order
+        answer and the one a screening study uses. Zero when the reactance
+        is not recorded, rather than infinite — an unrecorded value is a gap
+        in the data and should read as one.
+        """
+        if self.sub_transient_reactance_pu <= 0:
+            return 0.0
+        return 1.0 / self.sub_transient_reactance_pu
+
+
+@dataclass(frozen=True)
+class ElectrochemicalStackSKU(SKU):
+    """An electrolyzer or fuel cell stack, by its polarization behaviour.
+
+    Parameters
+    ----------
+    technology:
+        ``"PEM"``, ``"alkaline"``, ``"SOEC"``, ``"SOFC"``, ``"PAFC"``,
+        ``"MCFC"``. Not interchangeable: a PEM electrolyzer follows a ramp
+        in seconds and an alkaline one does not, which decides whether the
+        thing can chase a renewable profile at all.
+    specific_energy_kwh_per_kg:
+        For an electrolyzer, electricity per kilogram of hydrogen. 50-55 is
+        current PEM at the stack; 39.4 is the higher heating value and is
+        therefore the thermodynamic floor, so a quoted figure below it is a
+        measurement error or a different basis.
+    degradation_uv_per_h:
+        Voltage degradation per hour of operation, which is how stack life
+        is actually specified. It converts to an efficiency loss over time
+        and is the reason a 20-year financial model on an 80,000-hour stack
+        needs a replacement line.
+    min_load_fraction, ramp_fraction_per_s:
+        Turndown and ramp. A PEM stack ramps at over 10%/s and an SOEC does
+        not, and for a plant following a wind profile that difference is
+        the design.
+    """
+
+    technology: str = "PEM"
+    rated_power_w: float = 0.0
+    specific_energy_kwh_per_kg: float = 0.0
+    stack_efficiency_hhv: float = 0.0
+    degradation_uv_per_h: float = 0.0
+    stack_life_hours: float = 0.0
+    min_load_fraction: float = 0.1
+    ramp_fraction_per_s: float = 0.1
+    operating_pressure_bar: float = 30.0
+    operating_temperature_c: float = 60.0
+    water_l_per_kg: float = 9.0

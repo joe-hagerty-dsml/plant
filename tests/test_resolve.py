@@ -27,14 +27,40 @@ ASOF = date(2026, 12, 19)
 
 
 def test_default_catalog_holds_the_shipped_tables_only():
-    """Modules are fetched, not shipped, so they must not appear by default."""
+    """Modules and inverters are fetched, not shipped.
+
+    Everything else - the classes with no public list - ships, and the
+    total is the sum of the classes present rather than a transcribed
+    count, so growing the database does not break the test.
+    """
     catalog = default_catalog()
-    assert SKUClass.TRANSFORMER in catalog.classes()
-    assert SKUClass.CONDUCTOR in catalog.classes()
-    assert SKUClass.MODULE not in catalog.classes()
-    assert len(catalog) == len(catalog.all(SKUClass.TRANSFORMER)) + len(
-        catalog.all(SKUClass.CONDUCTOR)
-    )
+    present = catalog.classes()
+    assert SKUClass.TRANSFORMER in present
+    assert SKUClass.CONDUCTOR in present
+    assert SKUClass.BREAKER in present
+    assert SKUClass.RELAY in present
+    assert SKUClass.TRACKER in present
+    # The two that come off the network must not be here.
+    assert SKUClass.MODULE not in present
+    assert SKUClass.INVERTER not in present
+    assert len(catalog) == sum(len(catalog.all(k)) for k in present)
+
+
+def test_every_shipped_part_is_marked_representative_and_priced_or_not():
+    """A shipped part is a class representative, never a quote.
+
+    Checked across the whole database rather than per table, because the
+    flag is what a report keys off and a new table added without it would
+    silently present a representative number as a specification.
+    """
+    catalog = default_catalog()
+    for sku_class in catalog.classes():
+        for record in catalog.all(sku_class):
+            assert record.provenance.representative is True, record.key
+            if record.cost is not None:
+                # A cost that exists has to be traceable and dated.
+                assert record.cost.source, record.key
+                assert record.cost.year >= 2000, record.key
 
 
 def test_resolve_picks_the_nearest_rating():

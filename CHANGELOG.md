@@ -16,6 +16,23 @@ All notable changes to `plant` are recorded here, following
 
 ### Added
 
+- The SKU database, substantially deepened - the stated differentiator, and
+  previously only modules, inverters and two representative tables. Now also
+  breakers (interrupting rating and momentary withstand separately), reclosers
+  (operation sequence and first dead time), fuses (as the two curves they
+  actually have), relays (by ANSI element complement and curve library),
+  instrument transformers (saturation factor, which splits metering from
+  protection), trackers (rotation limit, GCR range, stow wind, slope
+  tolerance), rotating machinery (efficiency curve, inertia constant and
+  sub-transient reactance) and electrochemical stacks (specific energy,
+  degradation per hour, turndown and ramp).
+- `plant.sku.protection`: IEEE C37.112 and IEC 60255-151 inverse-time curves
+  with their published constants, a two-curve fuse model, definite-time
+  elements for IEEE 1547 settings, and coordination reported as a margin at
+  every current with the band where it fails.
+- `plant.sku.records.Cost`: dated, sourced, scoped prices with lead times, and
+  an `escalate()` that refuses to move across years without being handed the
+  index to use.
 - `plant.tech`: the technology layer. Every technology is a generator, a store
   or a fuel converter, and the interesting plants are more than one at once.
   Implemented: lithium batteries in four chemistries as an adapter onto `pack`

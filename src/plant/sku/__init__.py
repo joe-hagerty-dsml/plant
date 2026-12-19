@@ -1,12 +1,38 @@
 """The equipment database: parts with provenance, and a resolver over them.
 
-This is the layer that makes every loss and every dollar in the package come
-from a part rather than from a percentage. Four pieces:
+This is the layer that makes every loss, every clearing time and every dollar
+in the package come from a part rather than from a percentage.
 
-- :mod:`plant.sku.records` - what a part is, and when its numbers expire.
+- :mod:`plant.sku.records` - what a part is, what it costs, and when its
+  numbers expire.
 - :mod:`plant.sku.cec` - ingestion of the CEC module and inverter lists.
 - :mod:`plant.sku.passive` - transformers and conductor, from the standards.
+- :mod:`plant.sku.switching` - breakers, reclosers, fuses, relays and
+  instrument transformers: the classes the interconnection work runs on.
+- :mod:`plant.sku.protection` - time-current curves and whether two devices
+  coordinate.
+- :mod:`plant.sku.machinery` - trackers, rotating machinery and
+  electrochemical stacks.
 - :mod:`plant.sku.resolve` - a design intent to an actual part.
+
+**Protection is where "from parts" becomes something stronger.** A relay is
+not a number, it is a *curve*, and whether a plant coordinates is a property
+of the curves of every device in series — which is a question no amount of
+nameplate data answers. A utility reviewing an interconnection asks whether
+the switchgear can interrupt the fault the plant now contributes, whether the
+protection coordinates, whether the relay even has the elements being asked
+for, and whether the metering is to settlement standard. All four are
+answered here.
+
+**Cost is treated like the decaying data it is.** Equipment parameters are
+stable — a transformer's impedance is the number it was in 2015 — and prices
+are not: large-transformer lead times roughly tripled between 2021 and 2024
+while prices rose by more than half. So a :class:`~plant.sku.records.Cost`
+carries its own year, source, scope and lead time, and
+:meth:`~plant.sku.records.Cost.escalate` refuses to move across years without
+being handed the index to use. Lead time sits next to the price because for
+high-voltage breakers and large transformers it is the lead time, not the
+price, that decides a schedule.
 
     >>> from datetime import date
     >>> from plant.sku import SKUClass, Near, default_catalog
@@ -33,17 +59,37 @@ from plant.sku.cec import (
     parse_inverters,
     parse_modules,
 )
+from plant.sku.machinery import MACHINES, STACKS, TRACKERS
 from plant.sku.passive import CONDUCTORS, TRANSFORMERS
+from plant.sku.protection import (
+    CURVE_CONSTANTS,
+    CoordinationResult,
+    CurveShape,
+    CurveStandard,
+    DefiniteTime,
+    FuseCurve,
+    TimeCurrentCurve,
+    coordination,
+)
 from plant.sku.records import (
     DEFAULT_STALENESS,
     SKU,
+    BreakerSKU,
     ConductorSKU,
+    Cost,
+    ElectrochemicalStackSKU,
+    FuseSKU,
+    InstrumentTransformerSKU,
     InverterSKU,
     ModuleSKU,
     Provenance,
+    RecloserSKU,
+    RelaySKU,
+    RotatingMachineSKU,
     SKUClass,
     Staleness,
     StalenessPolicy,
+    TrackerSKU,
     TransformerSKU,
 )
 from plant.sku.resolve import (
@@ -62,23 +108,49 @@ from plant.sku.resolve import (
     OneOf,
     default_catalog,
 )
+from plant.sku.switching import (
+    BREAKERS,
+    FUSES,
+    INSTRUMENT_TRANSFORMERS,
+    RECLOSERS,
+    RELAYS,
+)
 
 __all__ = [
+    "BREAKERS",
     "CACHE_DIR",
+    "CURVE_CONSTANTS",
     "CEC_INVERTERS_URL",
     "CEC_MODULES_URL",
     "CONDUCTORS",
     "DEFAULT_STALENESS",
+    "FUSES",
+    "INSTRUMENT_TRANSFORMERS",
+    "MACHINES",
+    "RECLOSERS",
+    "RELAYS",
     "SKU",
+    "STACKS",
+    "TRACKERS",
     "TRANSFORMERS",
     "AtLeast",
     "AtMost",
     "Between",
+    "BreakerSKU",
     "Catalog",
     "ConductorSKU",
     "Constraint",
     "Contains",
+    "CoordinationResult",
+    "Cost",
+    "CurveShape",
+    "CurveStandard",
+    "DefiniteTime",
+    "ElectrochemicalStackSKU",
     "Exactly",
+    "FuseCurve",
+    "FuseSKU",
+    "InstrumentTransformerSKU",
     "InverterSKU",
     "Library",
     "LibraryCache",
@@ -90,10 +162,16 @@ __all__ = [
     "Objective",
     "OneOf",
     "Provenance",
+    "RecloserSKU",
+    "RelaySKU",
+    "RotatingMachineSKU",
     "SKUClass",
     "Staleness",
     "StalenessPolicy",
+    "TimeCurrentCurve",
+    "TrackerSKU",
     "TransformerSKU",
+    "coordination",
     "default_catalog",
     "load_inverters",
     "load_modules",

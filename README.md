@@ -84,7 +84,7 @@ resource forcing. The rest is named, scoped and not written.
 
 | | |
 |---|---|
-| `plant.sku` | **built** — CEC ingestion with provenance and staleness, representative transformer and conductor tables, a resolver that reports margins |
+| `plant.sku` | **built** — CEC ingestion with provenance and staleness; transformers, conductor, breakers, reclosers, fuses with two-curve fits, relays by element complement, instrument transformers, trackers, rotating machinery and electrochemical stacks; time-current curves and coordination; dated, sourced costs with lead times |
 | `plant.convert` | **built** — CEC single-diode model, Sandia and Faiman cell temperature, incidence angle modifier, Sandia inverter model with the MPPT window enforced |
 | `plant.electrical` | **built** — topology, string sizing with margins, the array solved as one circuit, backward-forward power flow on the collection system, and a loss waterfall that closes exactly |
 | `plant.tech` | **built** — the technology layer: generators, stores and fuel converters, with the state-dependent physics that distinguishes them |
@@ -290,6 +290,50 @@ also the floor on how well any model built from these parameters can agree
 with the part it was handed, which makes any validation claiming tighter
 agreement than that suspect.
 
+### The SKU database
+
+The stated differentiator, and the reason losses and clearing times come from
+parts rather than percentages. 68 shipped records across twelve classes,
+plus 21,640 CEC modules and 2,343 inverters fetched on demand.
+
+| class | records | what the interesting parameter is |
+|---|---:|---|
+| transformer | 10 | no-load and load loss separately; `X/R` derived, not stored |
+| conductor | 17 | R and X per km at temperature, by material and raceway |
+| breaker | 7 | interrupting rating *and* momentary withstand, separately |
+| recloser | 3 | the operation sequence and the first dead time |
+| fuse | 8 | two curves — minimum melt and total clear |
+| relay | 4 | the ANSI element complement, and which curve libraries the firmware has |
+| instrument transformer | 3 | saturation factor, which splits metering from protection |
+| tracker | 4 | rotation limit, GCR range, stow wind, slope tolerance |
+| turbine / pump / compressor | 7 | the efficiency curve, the inertia constant, and `X"d` |
+| electrolyzer / fuel cell | 5 | specific energy, degradation per hour, turndown and ramp |
+
+**Protection is where "from parts" becomes something stronger.** A relay is
+not a number, it is a curve, and whether a plant coordinates is a property of
+the curves of every device in series — which no amount of nameplate data
+answers. `plant.sku.protection` implements the IEEE C37.112 and IEC 60255-151
+equations with their published constants (they are *different curves* under
+the same names, and a study that mixes them passes on paper), models a fuse as
+the two curves it actually has, and reports coordination as a **margin at
+every current** with the band where it fails — because "fails between 600 A
+and 4 kA" is actionable and a verdict is not.
+
+The records answer the four questions a utility actually asks: can the
+switchgear interrupt the fault the plant now contributes; does the protection
+coordinate; does the relay even have the elements being requested
+(`relay.missing(32, 67)` → `(32, 67)`); and is the metering to settlement
+standard.
+
+**Cost is treated as the decaying data it is.** Equipment parameters are
+stable and prices are not — large-transformer lead times roughly tripled
+between 2021 and 2024 while prices rose by more than half. So every `Cost`
+carries its year, source, scope (equipment or installed — mixing them is how
+an estimate comes out 40% low) and lead time, and `escalate()` refuses to move
+across years without being handed the index. Lead time sits beside the price
+because for a 245 kV breaker at 78 weeks it is the lead time, not the price,
+that decides the schedule.
+
 ### What the hazard channel is worth
 
 Phase 3 wires `hzrd`'s daily weather record into the energy model as
@@ -366,7 +410,7 @@ Shared with the rest of the suite:
 - **Caveats sit next to the result they qualify.** Where a method stops
   working, the documentation says so.
 - **Tests assert properties** — signs, conservations, limits, identities —
-  rather than numbers captured from a previous run. 335 of them, doctests
+  rather than numbers captured from a previous run. 362 of them, doctests
   included — the examples in the docstrings are executed, not trusted.
 
 Specific to this package:
@@ -400,7 +444,8 @@ noted rather than quietly left as two implementations of one model.
 
 ```
 src/plant/
-  sku/          records, CEC ingestion, standards tables, the resolver
+  sku/          records and costs, CEC ingestion, standards tables, switching,
+                protection curves, machinery, the resolver
   convert/      single-diode, thermal, IAM, inverter
   electrical/   topology, sizing, DC circuit, power flow, waterfall, simulate
   tech/         generator/store/fuel-converter interface, storage, bess, registry

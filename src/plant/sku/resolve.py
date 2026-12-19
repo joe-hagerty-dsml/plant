@@ -46,8 +46,16 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
+from plant.sku.machinery import machine_records, stack_records, tracker_records
 from plant.sku.passive import conductor_records, transformer_records
 from plant.sku.records import DEFAULT_STALENESS, SKU, SKUClass, Staleness, StalenessPolicy
+from plant.sku.switching import (
+    breaker_records,
+    fuse_records,
+    instrument_transformer_records,
+    recloser_records,
+    relay_records,
+)
 
 __all__ = [
     "Constraint",
@@ -549,12 +557,30 @@ class Catalog:
 
 
 def default_catalog() -> Catalog:
-    """The tables that ship with the package. No network, no cache.
+    """Every table that ships with the package. No network, no cache.
 
-    Transformers and conductor only: the CEC lists are fetched, not shipped,
-    so a catalog with modules in it has to be built explicitly with
-    :func:`plant.sku.cec.load_modules`. That asymmetry is deliberate - it
+    Transformers, conductor, breakers, reclosers, fuses, relays, instrument
+    transformers, trackers, rotating machinery and electrochemical stacks —
+    the classes with no public list, assembled from the standards and from
+    published performance ranges and every one of them marked
+    representative.
+
+    The CEC module and inverter lists are **not** here. They are fetched, not
+    shipped, so a catalog with modules in it has to be built explicitly with
+    :func:`plant.sku.cec.load_modules`. That asymmetry is deliberate: it
     makes "where did this module come from" a question with an answer in the
     calling code rather than a default nobody looked at.
     """
-    return Catalog().add(transformer_records()).add(conductor_records())
+    return (
+        Catalog()
+        .add(transformer_records())
+        .add(conductor_records())
+        .add(breaker_records())
+        .add(recloser_records())
+        .add(fuse_records())
+        .add(relay_records())
+        .add(instrument_transformer_records())
+        .add(tracker_records())
+        .add(machine_records())
+        .add(stack_records())
+    )
