@@ -175,6 +175,22 @@ TRANSFORMERS: dict[str, TransformerSKU] = {
         pct_z=9.0, no_load_w=26000, load_w=135000,
         cooling="ONAN/ONAF", vector_group="YNd1", bil_kv=900,
     ),
+    # A 100 MW plant needs one of these, and the impedance keeps climbing
+    # with rating for the same reason: a stiffer step-up at a larger plant
+    # would put more fault current into the transmission system than the
+    # interconnecting utility will accept.
+    "gsu-100000-230-34.5": _xfmr(
+        "gsu-100000-230-34.5",
+        kva=100000, kva_forced=133000, primary_kv=230, secondary_kv=34.5,
+        pct_z=10.0, no_load_w=48000, load_w=265000,
+        cooling="ONAN/ONAF", vector_group="YNd1", bil_kv=900,
+    ),
+    "gsu-150000-345-34.5": _xfmr(
+        "gsu-150000-345-34.5",
+        kva=150000, kva_forced=200000, primary_kv=345, secondary_kv=34.5,
+        pct_z=11.0, no_load_w=65000, load_w=400000,
+        cooling="ONAN/ONAF", vector_group="YNd1", bil_kv=1300,
+    ),
 }
 
 

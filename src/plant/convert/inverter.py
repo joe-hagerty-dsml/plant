@@ -33,7 +33,7 @@ import numpy as np
 
 from plant.sku.records import InverterSKU
 
-__all__ = ["sandia", "in_mppt_window", "clipping_loss_w"]
+__all__ = ["sandia", "unclipped_ac_w", "in_mppt_window", "clipping_loss_w"]
 
 
 def in_mppt_window(inverter: InverterSKU, v_dc: np.ndarray | float) -> np.ndarray:
@@ -69,6 +69,21 @@ def _unclipped(
     with np.errstate(divide="ignore", invalid="ignore"):
         p_ac = (inverter.paco_w / (a - b) - c * (a - b)) * (p_dc - b) + c * (p_dc - b) ** 2
     return p_ac
+
+
+def unclipped_ac_w(
+    inverter: InverterSKU, p_dc: np.ndarray | float, v_dc: np.ndarray | float
+) -> np.ndarray:
+    """The fitted AC power before the rating and the starting power apply.
+
+    Public because a loss waterfall needs conversion loss and clipping loss
+    as separate quantities, and the only way to separate them is to see the
+    curve before it was clipped. :func:`sandia` is what to call for an
+    answer; this is what to call to decompose one.
+    """
+    return _unclipped(
+        inverter, np.asarray(p_dc, dtype=float), np.asarray(v_dc, dtype=float)
+    )
 
 
 def sandia(

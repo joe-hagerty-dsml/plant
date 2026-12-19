@@ -15,7 +15,7 @@ it is the only version of this that gets finished.
 |---|---|---|
 | 0 | SKU database + resolver | **done** |
 | 1 | Conversion physics + pvlib cross-check | **done** |
-| 2 | Plant electrical network | not started |
+| 2 | Plant electrical network | **done** |
 | 3 | `hzrd` bridge: forcing, exposure, performance derates | not started |
 | 4 | OpenDSS + QSTS | not started |
 | 5 | Interconnection screens | not started |
@@ -25,10 +25,11 @@ it is the only version of this that gets finished.
 
 The ordering is a dependency chain, not a preference. Phase 0 came first
 because every loss and every dollar downstream resolves to a part, and
-phase 2 cannot start before the resolver returns real transformer impedances
-— which it now does.
+phase 2 could not start before the resolver returned real transformer
+impedances — and phase 2's own output then showed that those transformers,
+not the cable, are what the collection loss is mostly made of.
 
-### Phase 2 — the plant electrical network
+### Phase 2 — the plant electrical network — **done**
 
 ```
 module → string → combiner → DC bus → inverter
@@ -36,21 +37,60 @@ module → string → combiner → DC bus → inverter
        → collection bus → GSU → POI
 ```
 
-Real impedances throughout, producing the things SAM gives as a single
-derate: voltage drop per segment at every hour, `I²R` in every conductor as a
-function of actual current, transformer no-load and load loss separately,
-clipping computed against real MPPT windows rather than a DC/AC ratio, and
-phase unbalance across the collection system.
+Built with real impedances throughout, producing the things SAM gives as a
+single derate: `I²R` in every conductor at the solved conductor temperature,
+transformer no-load and load loss separately, clipping computed against real
+MPPT windows, voltage at every tap on every collection circuit, and
+curtailment solved for rather than clipped off the end.
 
-**Validation gate:** total modelled collection loss must land in the published
-2–4% range for a utility-scale plant. If it does not, the network is wrong,
-not the benchmark.
+Three pieces turned out to be worth more than expected:
 
-Two things from phase 0 are already in place for it.
-`TransformerSKU.losses_w` separates the constant core loss from the
-loading-squared winding loss, and `ConductorSKU.z_ohm` returns a complex
-impedance at a stated conductor temperature. What is missing is the topology
-and the hourly solve.
+- **The array is solved as one circuit.** Wiring resistance adds exactly onto
+  the series resistance of the series-parallel composite, so the maximum
+  power point is found *with the wiring in the circuit* rather than found
+  without it and then derated. That splits the DC wiring loss into the `I²R`
+  the copper takes and the smaller displacement term from holding the modules
+  off their own maxima — a decomposition that subtracting `I²R` from the ideal
+  cannot produce.
+- **The waterfall closes exactly.** Every category is a difference between two
+  adjacent points on one chain, so they telescope to the gap between ideal DC
+  and net at the POI to float precision. `LossWaterfall.check()` runs before
+  any result is returned.
+- **The dimensions are derived, not assumed.** `choose_modules_per_string`
+  takes the longest string clearing both the cold-voltage ceiling and the hot
+  MPPT floor, and refuses outright when no count clears both — which is the
+  answer for a surprising number of real module and inverter pairings.
+
+**The validation gate did not come out as written**, and
+`docs/collection-loss.md` says so at length rather than tuning the cable
+lengths until it did. The short version: the subtotal from the inverter AC
+terminals to the POI is 1.21% of ideal DC energy, below the 2–4% range; adding
+DC wiring and site auxiliary load — which several published loss stacks fold
+into the same line — gives 2.41%, inside it. The gate does not discriminate
+because the published range does not state its own scope. What would
+discriminate is measured plant data.
+
+Two findings from the run that were not anticipated:
+
+- The subtotal is dominated by the **transformers**, not the cable: 1.00%
+  against the MV circuit's 0.12%, and that ordering survives every layout in
+  the sensitivity sweep including one with 2.5 km spans.
+- Taken over the top 1% of generating intervals the same subtotal is **0.95%**
+  — *lower* than the energy-weighted figure. Transformer core loss is a fixed
+  number of watts, so its share is largest when output is smallest. A
+  rule-of-thumb derate quoted at the design point and applied to annual energy
+  has its sign of error backwards for this plant.
+
+What phase 2 does **not** do, deferred with reasons:
+
+- **Phase unbalance.** The solve is positive-sequence. Quantifying unbalance
+  needs an unbalanced three-phase solver, which is phase 4.
+- **Module mismatch and row-to-row shading.** Carried as an explicit
+  `mismatch_derate` assumption rather than modelled, because the parameter
+  spread is not in the CEC list and the shading needs the geometry phase 3
+  brings.
+- **Protection.** No fault current, no coordination. Phase 5.
+- **Conductor tapering.** Every span on a circuit uses one conductor size.
 
 ### Phase 3 — the `hzrd` bridge
 
@@ -164,10 +204,15 @@ reads later as an oversight.
 
 - **Tracker geometry and backtracking.** `SKUClass.TRACKER` exists and has no
   records. Single-axis rotation, backtracking, cross-axis tilt and slope
-  belong with the transposition model in phase 3.
+  belong with the transposition model in phase 3. The reference plant is
+  fixed-tilt for that reason.
 - **Transposition and solar position.** `plant.convert` takes plane-of-array
   irradiance and cell temperature as given. Getting POA from GHI/DNI/DHI is
   phase 3 work and is where `hzrd`'s forcing arrives.
+  `benchmarks/synthetic_year.py` has a clear-sky chain — Cooper, Haurwitz,
+  Erbs, isotropic transposition — so the phase 2 validation run has a
+  resource, and it lives in `benchmarks/` precisely so it is not mistaken for
+  that work.
 - **The NOCT cell temperature model.** The CEC `T_NOCT` column is carried on
   every `ModuleSKU` and nothing uses it. SAM's NOCT model needs an iterative
   solve coupled to module efficiency, and approximating it would be worse

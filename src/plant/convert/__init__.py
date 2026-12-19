@@ -24,7 +24,12 @@ from ``hzrd``; see ``docs/ROADMAP.md``.
 from __future__ import annotations
 
 from plant.convert.iam import ashrae, physical
-from plant.convert.inverter import clipping_loss_w, in_mppt_window, sandia
+from plant.convert.inverter import (
+    clipping_loss_w,
+    in_mppt_window,
+    sandia,
+    unclipped_ac_w,
+)
 from plant.convert.single_diode import (
     DiodeParams,
     OperatingPoint,
@@ -56,6 +61,7 @@ __all__ = [
     "sapm_cell",
     "sapm_module",
     "solve",
+    "unclipped_ac_w",
     "v_from_i",
     "v_oc",
 ]

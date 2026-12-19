@@ -58,9 +58,16 @@ MODULES_CSV_DUPLICATE = MODULES_CSV + (
 #: The same name twice with identical contents, which is a different problem.
 MODULES_CSV_EXACT_DUPLICATE = MODULES_CSV + MODULES_CSV.splitlines()[3] + "\n"
 
-#: Three header rows plus four real inverters, one with ``NaN`` for its date
-#: and one - the last - edited to invert its MPPT window so that the window
+#: Three header rows plus five real inverters, one with ``NaN`` for its date,
+#: plus one - the last - edited to invert its MPPT window so that the window
 #: validation has something to reject.
+#:
+#: The Sungrow SC2500U is the one the electrical tests build plants out of: a
+#: 2.5 MW central unit with an 800-1500 V tracking window, which is what a
+#: utility-scale PV block is actually built around. The CPS-1250 above it has
+#: a 1020 V floor, which no 1500 V string of a modern module can satisfy at
+#: both temperature extremes - a real constraint, and the one
+#: ``choose_modules_per_string`` exists to refuse.
 INVERTERS_CSV = """\
 Name,Vac,Pso,Paco,Pdco,Vdco,C0,C1,C2,C3,Pnt,Vdcmax,Idcmax,Mppt_low,Mppt_high,CEC_Date,CEC_hybrid
 Units,V,W,W,W,V,1/W,1/V,1/V,1/V,W,V,A,V,V,,
@@ -68,6 +75,7 @@ Units,V,W,W,W,V,1/W,1/V,1/V,1/V,W,V,A,V,V,,
 ABB: PVI-30-OUTD-S-US-A {208V},208,18.1674,3000,3142.3,310,-8.03947e-06,-1.10257e-05,0.000998581,-0.000287238,0.1,480.0,10.1365,100.0,480.0,2018-10-15,N
 SMA America: SB30-1SP-US-40 {208V},208,26.8854,3000,3105.92,365,-5.71444e-06,-3.33244e-05,0.00166095,0.000396299,5.36,480.0,8.50937,155.0,480.0,2019-02-15,N
 DYNAPOWER COMPANY LLC: CPS-1250 Gen5 {690V},690,1925.33,1146100,1.16222e+06,1250,-6.31677e-09,1.0796e-06,0.000279317,-0.000439996,2400.0,1500.0,929.777,1020.0,1500.0,NaN,N
+Sungrow Power Supply Co Ltd: SC2500U {550V},550,8485.63,2507194,2.57916e+06,975,-7.05627e-09,5.56504e-06,0.000106673,-0.000143943,62.8,1500.0,2645.3,800.0,1500.0,2020-03-23,N
 Fictional: BAD-WINDOW {480V},480,20.0,3000,3100,350,-8e-06,-1e-05,0.001,-0.0003,1.0,480.0,10.0,480.0,100.0,2024-01-10,N
 """
 
@@ -91,3 +99,8 @@ def an_inverter(key: str = "DYNAPOWER COMPANY LLC: CPS-1250 Gen5 {690V}"):
     """One inverter record by key. The default is a 1.15 MW central unit,
     which is the size class a utility-scale plant actually uses."""
     return next(r for r in sample_inverters() if r.key == key)
+
+
+def a_central_inverter():
+    """The 2.5 MW unit the electrical tests build plants from."""
+    return an_inverter("Sungrow Power Supply Co Ltd: SC2500U {550V}")

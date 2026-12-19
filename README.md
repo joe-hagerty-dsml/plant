@@ -16,13 +16,14 @@ feeder, one point of interconnection. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Status
 
-Phases 0 and 1 of nine are built. The rest is named, scoped and not written.
+Phases 0, 1 and 2 of nine are built. The rest is named, scoped and not
+written.
 
 | | |
 |---|---|
 | `plant.sku` | **built** — CEC ingestion with provenance and staleness, representative transformer and conductor tables, a resolver that reports margins |
 | `plant.convert` | **built** — CEC single-diode model, Sandia and Faiman cell temperature, incidence angle modifier, Sandia inverter model with the MPPT window enforced |
-| `plant.electrical` | the plant electrical network — not written |
+| `plant.electrical` | **built** — topology, string sizing with margins, the array solved as one circuit, backward-forward power flow on the collection system, and a loss waterfall that closes exactly |
 | `plant.resource`, `plant.hazard` | resource forcing and the `hzrd` bridge — not written |
 | `plant.dss` | OpenDSS export and QSTS — not written |
 | `plant.interconnect` | IEEE 1547, FERC fast-track, Rule 21, SCR — not written |
@@ -75,7 +76,41 @@ xfmr.no_load_mwh_per_year()     # 17.96 MWh, per pad-mount, per year
 xfmr.x_over_r                   # 9.34, derived from %Z and load loss
 ```
 
-Two design decisions run through all of it.
+And then a plant made of those parts, run for a year:
+
+```python
+from plant.electrical import Weather, check_block, reference_plant, simulate
+
+design = reference_plant(                  # string and conductor counts
+    module=module, inverter=unit,          # are derived, not chosen
+    pad_transformer=xfmr, gsu=..., mv_conductor=..., poi_limit_mw=100.0,
+)
+print(check_block(design.blocks[0]).report())    # sizing, with margins
+result = simulate(design, Weather(poa, temp_air, wind_speed, aoi_deg=aoi))
+print(result.waterfall.table())                  # losses by cause
+```
+
+```
+| step                                        |     MWh | % of ideal DC |
+| ideal DC at the module maximum power points | 287,621 |       100.00% |
+| DC wiring I2R                               |  −1,259 |        −0.44% |
+| inverter DC current limit                   |  −3,468 |        −1.21% |
+| inverter conversion                         |  −7,589 |        −2.64% |
+| inverter AC clipping                        |  −5,469 |        −1.90% |
+| LV cable I2R                                |    −275 |        −0.10% |
+| pad-mount core loss                         |    −841 |        −0.29% |
+| pad-mount winding loss                      |  −1,055 |        −0.37% |
+| MV collection I2R                           |    −346 |        −0.12% |
+| GSU core loss                               |    −420 |        −0.15% |
+| GSU winding loss                            |    −552 |        −0.19% |
+| site auxiliary load *                       |  −2,190 |        −0.76% |
+| net at the POI                              | 264,141 |        91.84% |
+```
+
+(abridged; the full table and the run that produced it are in
+[`docs/collection-loss.md`](docs/collection-loss.md).)
+
+Three design decisions run through all of it.
 
 **Losses come from parts, not percentages.** `TransformerSKU` carries no-load
 and load loss separately, because the first runs 8,760 hours a year and the
@@ -99,9 +134,20 @@ no transformer matches, out of 8 in the catalog:
 
 "Nineteen parts match the voltage and none match the rating" is a different
 problem from "no part matches the voltage", and a bare `KeyError`
-distinguishes neither. The interconnection screens in phase 5 report
-pass/fail the same way, with the margin on each screen, because "fails screen
-2 by 3%" is a different project from "fails by 60%".
+distinguishes neither. String sizing reports the same way — every check with
+its margin and the binding one named — and so will the interconnection screens
+in phase 5, because "fails screen 2 by 3%" is a different project from "fails
+by 60%".
+
+**The waterfall closes, exactly.** Every loss category is the difference
+between two adjacent points on one chain, so they telescope: ideal DC minus
+the categories equals net at the POI to float precision, and `check()` runs
+before any result is returned. That identity is what makes the list worth
+reading — if it did not close, any one category could be wrong by the size of
+the gap and nobody could say which. It also lets the plant export *negative*
+power at 3 a.m., which a model built on multiplicative derates structurally
+cannot say, because transformer core loss and inverter night tare run through
+the dark hours.
 
 ## Validation
 
@@ -179,6 +225,40 @@ also the floor on how well any model built from these parameters can agree
 with the part it was handed, which makes any validation claiming tighter
 agreement than that suspect.
 
+### The phase 2 gate, and what it actually measured
+
+`docs/ROADMAP.md` set the test for the electrical network before it was
+written: total modelled collection loss must land in the 2–4% range the
+literature reports, and if it does not, the network is wrong rather than the
+benchmark. `benchmarks/collection_loss.py` runs it on a clear-sky year over
+the reference design, with a sensitivity sweep across span length, conductor
+size, inverters per transformer, DC/AC ratio and power factor — because the
+conductor lengths are free parameters and tuning them until the answer lands
+in the range would validate nothing.
+
+It did not come out as written, and the document says so at length:
+
+- From the inverter AC terminals to the POI: **1.21%** of ideal DC energy,
+  below the range.
+- Including DC wiring and site auxiliary load, which several published loss
+  stacks fold into the same line: **2.41%**, inside it.
+
+So the gate turns on a definition the published range never states. Two
+things the run found that were not anticipated:
+
+**The subtotal is the transformers, not the cable.** 1.00% against the MV
+circuit's 0.12%, and that ordering survives every layout in the sweep,
+including one with 2.5 km spans. The intuition that a collection system is
+mostly cable loss is wrong for a modern plant with DOE-compliant
+transformers.
+
+**It behaves like a constant, not like an `I²R` allowance.** Over the top 1%
+of generating intervals the same subtotal is **0.95%** — *lower* than the
+energy-weighted figure, not higher. Core loss is a fixed number of watts, so
+its share is largest when output is smallest. A rule-of-thumb derate quoted
+at the design point and applied to annual energy has its sign of error
+backwards for this plant.
+
 ## Conventions
 
 Shared with the rest of the suite:
@@ -188,7 +268,7 @@ Shared with the rest of the suite:
 - **Caveats sit next to the result they qualify.** Where a method stops
   working, the documentation says so.
 - **Tests assert properties** — signs, conservations, limits, identities —
-  rather than numbers captured from a previous run. 159 of them, doctests
+  rather than numbers captured from a previous run. 210 of them, doctests
   included — the examples in the docstrings are executed, not trusted.
 
 Specific to this package:
@@ -224,14 +304,14 @@ noted rather than quietly left as two implementations of one model.
 src/plant/
   sku/          records, CEC ingestion, standards tables, the resolver
   convert/      single-diode, thermal, IAM, inverter
+  electrical/   topology, sizing, DC circuit, power flow, waterfall, simulate
   resource/     not written - phase 3
-  electrical/   not written - phase 2
   dss/          not written - phase 4
   interconnect/ not written - phase 5
   econ/         not written - phase 6
   risk/         not written - phase 7
   hazard/       not written - phase 3
-benchmarks/     the pvlib cross-check
-docs/           ROADMAP.md, pvlib-crosscheck.md
+benchmarks/     the pvlib cross-check, the collection-loss gate, a clear-sky year
+docs/           ROADMAP.md, pvlib-crosscheck.md, collection-loss.md
 tests/
 ```

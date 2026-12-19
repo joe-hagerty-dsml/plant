@@ -31,7 +31,19 @@ All notable changes to `plant` are recorded here, following
   conversion stack compared against `pvlib` over the entire CEC library, with
   the differences published rather than summarized. Gated by
   `tests/test_pvlib.py`.
-- `docs/ROADMAP.md`: phases 2 through 8, and an explicit list of what is
+- `plant.electrical`: the plant electrical network, phase 2. Topology from
+  string to point of interconnection; string sizing that derives the
+  dimensions rather than checking guessed ones, and reports a margin on every
+  check; the array solved as a single circuit so that wiring resistance moves
+  the maximum power point instead of being subtracted from it; a
+  backward-forward power flow on the radial collection system with voltage
+  rise rather than drop; and a loss waterfall that telescopes to the gap
+  between ideal DC and net at the POI exactly.
+- `benchmarks/collection_loss.py`, `benchmarks/synthetic_year.py` and
+  `docs/collection-loss.md`: the phase 2 validation gate on a clear-sky year,
+  with a sensitivity sweep over the free parameters rather than a single
+  tuned number.
+- `docs/ROADMAP.md`: phases 3 through 8, and an explicit list of what is
   deferred inside the completed phases.
 
 ### Fixed
@@ -41,6 +53,17 @@ All notable changes to `plant` are recorded here, following
   inside the MPPT window for 8 of the 2,343 CEC inverters, which made the
   model report AC power from zero DC input for those units. Found by the
   `pvlib` cross-check.
+
+### Notes on the phase 2 validation
+
+- The collection subtotal from the inverter AC terminals to the POI is 1.21%
+  of ideal DC energy, below the 2-4% range the gate names; including DC
+  wiring and site auxiliary load it is 2.41%, inside it. The gate turns on a
+  scope the published range does not state.
+- The subtotal is dominated by transformer loss (1.00%) rather than the MV
+  circuit (0.12%), and that ordering holds across every layout swept.
+- Over the top 1% of generating intervals the subtotal is 0.95% - *lower*
+  than the energy-weighted figure, because core loss is constant.
 
 ### Notes on the source data
 

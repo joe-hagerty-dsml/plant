@@ -94,18 +94,26 @@ def test_relative_distance_is_scale_free():
 
 
 @pytest.mark.parametrize(
-    ("constraint", "expected_sizes"),
+    ("constraint", "predicate"),
     [
-        (AtLeast(20000), {20000.0, 50000.0}),
-        (AtMost(1000), {500.0, 1000.0}),
-        (Between(1000, 2000), {1000.0, 1500.0, 2000.0}),
-        (OneOf(500, 3000), {500.0, 3000.0}),
+        (AtLeast(20000), lambda kva: kva >= 20000),
+        (AtMost(1000), lambda kva: kva <= 1000),
+        (Between(1000, 2000), lambda kva: 1000 <= kva <= 2000),
+        (OneOf(500, 3000), lambda kva: kva in {500.0, 3000.0}),
     ],
 )
-def test_constraint_forms(constraint, expected_sizes):
+def test_constraint_forms(constraint, predicate):
+    """Asserted against the predicate, not against a transcribed set.
+
+    A list of expected ratings would have to be edited every time the
+    shipped table grows, and a test that needs editing when the data it
+    reads changes is testing the data rather than the resolver.
+    """
     catalog = default_catalog()
+    population = catalog.all(SKUClass.TRANSFORMER)
     found = catalog.resolve_all(SKUClass.TRANSFORMER, kva=constraint)
-    assert {r.kva for r in found} == expected_sizes
+    assert {r.key for r in found} == {r.key for r in population if predicate(r.kva)}
+    assert found
 
 
 def test_a_two_tuple_is_a_range():
@@ -137,8 +145,9 @@ def test_constraints_can_use_derived_properties():
 
 def test_max_and_min_objectives():
     catalog = default_catalog()
-    assert catalog.resolve(SKUClass.TRANSFORMER, prefer=Max("kva")).kva == 50000.0
-    assert catalog.resolve(SKUClass.TRANSFORMER, prefer=Min("kva")).kva == 500.0
+    ratings = [r.kva for r in catalog.all(SKUClass.TRANSFORMER)]
+    assert catalog.resolve(SKUClass.TRANSFORMER, prefer=Max("kva")).kva == max(ratings)
+    assert catalog.resolve(SKUClass.TRANSFORMER, prefer=Min("kva")).kva == min(ratings)
     lowest_loss = catalog.resolve(
         SKUClass.CONDUCTOR, material="Al", prefer=Min("r_ohm_per_km")
     )
