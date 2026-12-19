@@ -58,7 +58,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from plant.sku.records import ConductorSKU, Provenance, SKUClass, TransformerSKU
+from plant.sku.records import (
+    ConductorSKU,
+    Cost,
+    Provenance,
+    SKUClass,
+    TransformerSKU,
+)
 
 __all__ = ["TRANSFORMERS", "CONDUCTORS", "transformer_records", "conductor_records"]
 
@@ -77,6 +83,14 @@ _XFMR_PROVENANCE = Provenance(
     redistributable=True,
 )
 
+#: Budgetary pricing year and source for everything in this module. Separate
+#: from the equipment provenance because the two decay at different rates: the
+#: impedance of a 2500 kVA pad-mount is the number it was in 2015 and its price
+#: is not.
+_COST_SOURCE = (
+    "order-of-magnitude budgetary pricing, 2024; representative, not quoted"
+)
+
 _WIRE_PROVENANCE = Provenance(
     source="Representative conductor (NEC Chapter 9 Table 9, Table 310.16)",
     source_version="2026.1",
@@ -92,6 +106,8 @@ def _xfmr(
     key: str,
     *,
     kva: float,
+    usd_per_kva: float,
+    lead_weeks: float,
     primary_kv: float,
     secondary_kv: float,
     pct_z: float,
@@ -109,6 +125,14 @@ def _xfmr(
         provenance=_XFMR_PROVENANCE,
         manufacturer="",
         model=key,
+        cost=Cost(
+            amount=usd_per_kva,
+            basis="per_kva",
+            year=2024,
+            scope="equipment",
+            lead_time_weeks=lead_weeks,
+            source=_COST_SOURCE,
+        ),
         kva=kva,
         kva_forced=kva_forced,
         primary_kv=primary_kv,
@@ -132,31 +156,37 @@ TRANSFORMERS: dict[str, TransformerSKU] = {
     # central inverters these sit under.
     "pad-500-34.5-0.6": _xfmr(
         "pad-500-34.5-0.6",
+        usd_per_kva=58, lead_weeks=36,
         kva=500, primary_kv=34.5, secondary_kv=0.6,
         pct_z=5.75, no_load_w=550, load_w=3800, bil_kv=150,
     ),
     "pad-1000-34.5-0.6": _xfmr(
         "pad-1000-34.5-0.6",
+        usd_per_kva=48, lead_weeks=38,
         kva=1000, primary_kv=34.5, secondary_kv=0.6,
         pct_z=5.75, no_load_w=950, load_w=6800, bil_kv=150,
     ),
     "pad-1500-34.5-0.6": _xfmr(
         "pad-1500-34.5-0.6",
+        usd_per_kva=44, lead_weeks=40,
         kva=1500, primary_kv=34.5, secondary_kv=0.6,
         pct_z=5.75, no_load_w=1350, load_w=9800, bil_kv=150,
     ),
     "pad-2000-34.5-0.6": _xfmr(
         "pad-2000-34.5-0.6",
+        usd_per_kva=41, lead_weeks=42,
         kva=2000, primary_kv=34.5, secondary_kv=0.6,
         pct_z=5.75, no_load_w=1700, load_w=12600, bil_kv=150,
     ),
     "pad-2500-34.5-0.6": _xfmr(
         "pad-2500-34.5-0.6",
+        usd_per_kva=39, lead_weeks=44,
         kva=2500, primary_kv=34.5, secondary_kv=0.6,
         pct_z=5.75, no_load_w=2050, load_w=15300, bil_kv=150,
     ),
     "pad-3000-34.5-0.6": _xfmr(
         "pad-3000-34.5-0.6",
+        usd_per_kva=38, lead_weeks=46,
         kva=3000, primary_kv=34.5, secondary_kv=0.6,
         pct_z=6.0, no_load_w=2400, load_w=18000, bil_kv=150,
     ),
@@ -165,12 +195,14 @@ TRANSFORMERS: dict[str, TransformerSKU] = {
     # interconnection, and it is the term the short-circuit screen turns on.
     "gsu-20000-115-34.5": _xfmr(
         "gsu-20000-115-34.5",
+        usd_per_kva=30, lead_weeks=80,
         kva=20000, kva_forced=26600, primary_kv=115, secondary_kv=34.5,
         pct_z=8.5, no_load_w=13000, load_w=62000,
         cooling="ONAN/ONAF", vector_group="YNd1", bil_kv=550,
     ),
     "gsu-50000-230-34.5": _xfmr(
         "gsu-50000-230-34.5",
+        usd_per_kva=23, lead_weeks=100,
         kva=50000, kva_forced=66500, primary_kv=230, secondary_kv=34.5,
         pct_z=9.0, no_load_w=26000, load_w=135000,
         cooling="ONAN/ONAF", vector_group="YNd1", bil_kv=900,
@@ -181,12 +213,14 @@ TRANSFORMERS: dict[str, TransformerSKU] = {
     # interconnecting utility will accept.
     "gsu-100000-230-34.5": _xfmr(
         "gsu-100000-230-34.5",
+        usd_per_kva=19, lead_weeks=120,
         kva=100000, kva_forced=133000, primary_kv=230, secondary_kv=34.5,
         pct_z=10.0, no_load_w=48000, load_w=265000,
         cooling="ONAN/ONAF", vector_group="YNd1", bil_kv=900,
     ),
     "gsu-150000-345-34.5": _xfmr(
         "gsu-150000-345-34.5",
+        usd_per_kva=18, lead_weeks=130,
         kva=150000, kva_forced=200000, primary_kv=345, secondary_kv=34.5,
         pct_z=11.0, no_load_w=65000, load_w=400000,
         cooling="ONAN/ONAF", vector_group="YNd1", bil_kv=1300,
@@ -205,9 +239,27 @@ def _wire(
     voltage_class_kv: float = 0.6,
     insulation: str = "XHHW-2",
 ) -> ConductorSKU:
+    """Build a conductor record, pricing it from area and metal.
+
+    Cable price tracks conductor area almost linearly, with copper running
+    roughly three times aluminium per unit area at 2024 metal prices. That
+    relation is used rather than a per-size table because it is the relation
+    that actually holds, and because a table of twenty prices invites twenty
+    separate staleness problems.
+    """
     key = f"{size}-{material.lower()}-{voltage_class_kv:g}kv"
+    metal_factor = 3.1 if material.upper().startswith("CU") else 1.0
+    usd_per_m = 0.055 * kcmil * metal_factor + 3.0
     return ConductorSKU(
         key=key,
+        cost=Cost(
+            amount=usd_per_m,
+            basis="per_m",
+            year=2024,
+            scope="equipment",
+            lead_time_weeks=10.0,
+            source=_COST_SOURCE,
+        ),
         sku_class=SKUClass.CONDUCTOR,
         provenance=_WIRE_PROVENANCE,
         model=f"{size} {material}",
@@ -222,6 +274,7 @@ def _wire(
         install_method="3 conductors in raceway, 75 C",
         raceway="PVC conduit",
         area_kcmil=kcmil,
+        cost_usd_per_m=usd_per_m,
     )
 
 

@@ -91,7 +91,7 @@ resource forcing. The rest is named, scoped and not written.
 | `plant.hazard` | **built** — the `hzrd` contract, the exposure map with its performance/survival channel, soiling, snow, stow and ambient derates, and a fragility layer that refuses to answer uncalibrated |
 | `plant.resource` | resource forcing — not written, the remaining half of phase 3 |
 | `plant.dss` | OpenDSS export and QSTS — not written |
-| `plant.interconnect` | IEEE 1547, FERC fast-track, Rule 21, SCR — not written |
+| `plant.interconnect` | **built** — fault contribution by technology, eight screens each with its margin, and the equipment the requirements imply across direct, distribution and transmission connection; market economics not yet |
 | `plant.econ`, `plant.risk` | capital stack, IRA adders, DSCR sizing, `rsk` coupling — not written |
 
 The unwritten modules exist as importable docstrings stating what belongs in
@@ -290,6 +290,51 @@ also the floor on how well any model built from these parameters can agree
 with the part it was handed, which makes any validation claiming tighter
 agreement than that suspect.
 
+### Interconnection: the same megawatts, three ways
+
+The thing the rest of the package exists to feed.
+`benchmarks/interconnection.py` prices the same 50 MW plant →
+[`docs/interconnection.md`](docs/interconnection.md).
+
+**Technology decides the fault screen.** Same rating, same point:
+
+| | fault contribution | × rated | basis | fault screen |
+|---|---:|---:|---|---|
+| inverter-based | 1.00 kA | 1.2× | current limit *(firmware)* | fails by 43% |
+| synchronous machine | 3.80 kA | 4.5× | sub-transient reactance *(iron)* | fails by 441% |
+
+A factor of **3.8** between them, and they are different kinds of claim: an
+inverter's limit can be changed in firmware and a machine's reactance cannot.
+`contribution()` dispatches on `Capability.INVERTER_BASED` and **refuses to
+guess** for a technology declaring neither — there is no defensible default
+between answers that differ by that much.
+
+**Path decides the equipment.** Three different projects, not three sizes:
+
+| path | items | equipment cost | $/kW | sets the schedule |
+|---|---:|---:|---:|---|
+| direct site | 3 | $72,200 | $1.44 | main breaker, 32 weeks |
+| distribution | 9 | $442,300 | $8.85 | utility switchgear allowance, 60 weeks |
+| transmission | 9 | $2,945,500 | $58.91 | step-up transformer, 100 weeks |
+
+Transmission costs **40×** what a direct connection does for the same plant,
+and the gap is not the breaker — it's the switchyard, the redundant
+protection, the telemetry and two communications paths, none of which a
+behind-the-meter connection needs.
+
+**Failed screens buy equipment, and every line item says what required it.** A
+failed grounding screen buys a grounding transformer; a failed voltage-rise
+screen buys regulation, and the vars that fix it cost energy every hour (which
+shows up in `plant.electrical` as extra `I²R`); a failed system-strength screen
+buys a synchronous condenser, flagged conditional because it rests on a
+judgement the model can't make. A requirement that can't be resolved is **kept
+as a flagged line item**, never dropped — dropping it is how an estimate comes
+out confident and low.
+
+**Lead time is rolled up separately from cost**, because cost ranking and
+schedule ranking are different orderings and for high-voltage plant the clock
+is what binds.
+
 ### The SKU database
 
 The stated differentiator, and the reason losses and clearing times come from
@@ -410,7 +455,7 @@ Shared with the rest of the suite:
 - **Caveats sit next to the result they qualify.** Where a method stops
   working, the documentation says so.
 - **Tests assert properties** — signs, conservations, limits, identities —
-  rather than numbers captured from a previous run. 362 of them, doctests
+  rather than numbers captured from a previous run. 399 of them, doctests
   included — the examples in the docstrings are executed, not trusted.
 
 Specific to this package:
@@ -452,11 +497,11 @@ src/plant/
   hazard/       perils, exposure map, forcing contract, performance, fragility
   resource/     not written - the rest of phase 3
   dss/          not written - phase 4
-  interconnect/ not written - phase 5
+  interconnect/ fault contribution, screens with margins, implied equipment
   econ/         not written - phase 6
   risk/         not written - phase 7
 benchmarks/     pvlib cross-check, collection-loss gate, hazard channel,
-                storage comparison, clear-sky year
+                storage comparison, interconnection, clear-sky year
 docs/           ROADMAP.md and one document per validated claim
 tests/
 ```

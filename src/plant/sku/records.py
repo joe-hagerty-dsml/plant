@@ -670,6 +670,17 @@ class TransformerSKU(SKU):
                 )
 
     @property
+    def max_kva(self) -> float:
+        """Usable rating with cooling running: ``kva_forced`` where there is one.
+
+        The rating a step-up is actually loaded to. A 100/133 MVA ONAN/ONAF
+        unit carries 133 MVA with its fans on, and sizing a plant against the
+        ONAN rating alone rejects the unit the industry would actually use —
+        which it did, on this module's first run.
+        """
+        return self.kva_forced if self.kva_forced else self.kva
+
+    @property
     def r_pct(self) -> float:
         """Resistive component of impedance, percent on the ``kva`` base."""
         return 100.0 * self.load_loss_w / (self.kva * 1000.0)

@@ -16,6 +16,17 @@ All notable changes to `plant` are recorded here, following
 
 ### Added
 
+- `plant.interconnect`: fault contribution dispatched on whether the resource
+  is inverter-based or synchronous (a factor of 3.8 at the same rating, and it
+  refuses to guess for a technology declaring neither); eight screens, each
+  reporting its margin and its consequence rather than a verdict, with the
+  numbering deliberately absent because jurisdictions differ; and the
+  equipment each of the three interconnection paths implies, with what
+  required each item recorded on it and lead time rolled up separately from
+  cost.
+- `benchmarks/interconnection.py` and `docs/interconnection.md`: the same
+  50 MW plant priced through direct, distribution and transmission connection,
+  and as both an inverter-based and a synchronous resource.
 - The SKU database, substantially deepened - the stated differentiator, and
   previously only modules, inverters and two representative tables. Now also
   breakers (interrupting rating and momentary withstand separately), reclosers
@@ -102,6 +113,24 @@ All notable changes to `plant` are recorded here, following
   inside the MPPT window for 8 of the 2,343 CEC inverters, which made the
   model report AC power from zero DC input for those units. Found by the
   `pvlib` cross-check.
+
+### Notes on the interconnection build
+
+- A 50 MW synchronous machine contributes 3.80 kA against an inverter-based
+  plant's 1.00 kA at the same 34.5 kV point - a factor of 3.8 on identical
+  megawatts.
+- The peak asymmetry factor computed from the point's X/R approaches 2.6 at a
+  transmission X/R, which is exactly the ratio the shipped breaker records use
+  between close-and-latch and interrupting. The two halves of the model agree
+  without having been made to.
+- Transmission interconnection costs about forty times what a direct site
+  connection does for the same plant, and the gap is the switchyard and the
+  redundant protection rather than the breaker.
+- Three build errors the tests caught: a ranking objective passed where a
+  constraint was expected resolved to no part and priced the step-up at zero;
+  the step-up was then sized against its ONAN rather than its forced-cooling
+  rating, rejecting the unit the industry would use; and the utility screens
+  leaked into the direct-site path, which is not subject to them.
 
 ### Notes on the technology layer
 

@@ -99,7 +99,7 @@ What has to be modelled for each, and is not yet:
 | 2 | Plant electrical network | **done** |
 | 3 | `hzrd` bridge: forcing, exposure, performance derates | **partly done** |
 | 4 | OpenDSS + QSTS | not started |
-| 5 | Interconnection: screens, implied equipment, market economics | not started |
+| 5 | Interconnection: screens, implied equipment, market economics | **partly done** |
 | 6 | Economics | not started |
 | 7 | `rsk` coupling | not started |
 | 8 | The Panel | not started |
@@ -304,20 +304,112 @@ around them.
 Before trusting it on an 8,500-node feeder, check it against a hand-calculated
 voltage drop on a trivial radial one.
 
-### Phase 5 — interconnection screens
+### Phase 5 — interconnection — **partly done**
 
-IEEE 1547-2018 ride-through and trip settings by category; FERC fast-track
-(the 15%-of-peak-load screen, the 10× line-section screen, and the rest of the
-ladder); Rule 21 and equivalent state processes; short-circuit contribution
-and SCR at the POI; protection coordination from the SKU relay TCC data.
+**Done: fault contribution, the screens, and the equipment the requirements
+imply.** **Not done: the market economics**, which is the remaining third and
+is where the ISO, the regulator and the generation stack enter.
 
-Output is screen-by-screen pass/fail **with the margin on each**, because
-"fails screen 2 by 3%" is a different project from "fails by 60%". The
-resolver's `NoMatch` diagnostics already follow the same convention.
+#### Fault contribution is where the technology layer pays off
 
-The short-circuit screen is where the equipment detail earns its keep: an
-inverter-based resource is current-limited, which changes the fault
-contribution calculation fundamentally relative to a synchronous machine.
+A 50 MW synchronous machine contributes **3.8 times** the fault current a
+50 MW inverter-based plant does — 3.80 kA against 1.00 kA at a 34.5 kV point.
+The same megawatts, and almost everything an interconnecting utility cares
+about turns on the difference. `plant.interconnect.fault` dispatches on
+`Capability.INVERTER_BASED`, carries the decay (an inverter's contribution
+does not decay and a machine's does, which is itself worth seeing in a table),
+and **refuses to guess** for a technology that declares neither capability.
+
+It also records the *basis*, because the two are different kinds of claim: an
+inverter's current limit is a firmware setting that can be changed and a
+machine's sub-transient reactance is a property of the iron that cannot.
+
+A check that fell out of the build: the peak asymmetry factor computed from
+the point's X/R approaches 2.6 at a transmission X/R, which is exactly the
+ratio the shipped breaker records use between their close-and-latch and
+interrupting ratings. The two halves of the model agree without having been
+made to.
+
+#### The screens report margins, and the numbering is deliberately absent
+
+FERC's SGIP, Rule 21, New York's SIR and every other analogue test
+substantially the same things in a different order with different numbers,
+and the numbering has changed between revisions of each. So the screens are
+named for *what they test*, every threshold is a parameter, and
+`Jurisdiction` carries the sets that differ. A library that hardcoded
+"Screen 2" would be wrong somewhere immediately and silently.
+
+Implemented: penetration against line-section peak load; fault contribution;
+line-section stiffness; steady-state voltage rise (which binds at *minimum*
+load — the case the penetration screen does not look at, and which the
+penetration screen is a crude proxy for); voltage step on trip; transformer
+grounding; network secondary; and system strength. Every one reports its
+margin and its consequence, and `run_screens` runs them all even after one
+fails, because a plant failing only penetration gets resized and one failing
+three is at the wrong point on the system.
+
+Two details worth recording. The grounding screen is a *consequence* rather
+than a margin: an ungrounded plant source on an effectively grounded circuit
+puts about 1.73 pu on the unfaulted phases when the utility breaker opens,
+against insulation rated for about 1.25, and equipment fails along the whole
+feeder rather than at the plant. And system strength is reported as **not
+applicable** to a synchronous resource rather than as a number, because a
+machine contributes to the very strength the metric measures.
+
+#### Failed screens buy equipment, and that is the mechanism
+
+`plant.interconnect.equipment` turns requirements into parts, and every line
+item carries **what required it** so a reviewer can argue with the
+requirement rather than with a total. A failed grounding screen buys a
+grounding transformer; a failed voltage-rise screen buys regulation, and
+absorbing vars to fix it costs energy every hour the plant runs — which shows
+up in `plant.electrical` as extra `I²R`; a failed system-strength screen buys
+a synchronous condenser, flagged conditional because it depends on a
+judgement the model cannot make.
+
+The three paths are different projects rather than different sizes, and
+`docs/interconnection.md` prices the same 50 MW plant through each:
+
+| path | items | equipment cost | $/kW | sets the schedule |
+|---|---:|---:|---:|---|
+| direct site | 3 | \$72,200 | \$1.44 | main breaker, 32 weeks |
+| distribution | 9 | \$442,300 | \$8.85 | utility switchgear allowance, 60 weeks |
+| transmission | 9 | \$2,945,500 | \$58.91 | step-up transformer, 100 weeks |
+
+Transmission costs forty times what a direct site connection does for the
+same plant, and the gap is not the breaker — it is the switchyard, the
+redundant protection, the telemetry and the two communications paths, none of
+which a behind-the-meter connection needs at all.
+
+**Lead time is rolled up separately from cost** because for the high-voltage
+items it is the binding constraint: a 100 MVA step-up at 100 weeks and a
+245 kV breaker at 78 decide a schedule in a way their prices do not, and
+missing an in-service date usually means losing a queue position. The cost
+ranking and the schedule ranking are different orderings, which is the reason
+both are reported.
+
+Three errors the build made and the tests caught. A ranking objective passed
+where a constraint was expected silently resolved to no part, pricing the
+step-up transformer at zero. The step-up was then sized against its ONAN
+rating rather than its forced-cooling rating, rejecting the 100/133 MVA unit
+the industry would actually use. And the utility screens leaked into the
+direct-site path, putting a utility switchgear allowance on a behind-the-meter
+connection that is not subject to those screens at all.
+
+#### Still to do in this phase
+
+- **The economic model per market.** Energy and ancillary co-optimization
+  where there is a market and an avoided-cost tariff where there is not;
+  capacity accreditation, which turns on *duration* and differs by ISO;
+  interconnection cost allocation; and the generation stack the resource
+  displaces. `arb`, `mkt` and `nodal` supply most of the machinery.
+- **Protection coordination against the utility's actual devices.** The curve
+  machinery exists in `plant.sku.protection` and is not yet wired to the
+  interconnection path, so a plant's relay and the utility's recloser are
+  not yet checked against each other automatically.
+- **Network upgrades**, which are deliberately not modelled: they are a
+  property of the system rather than of the plant, and no amount of plant
+  data predicts them.
 
 ### Phase 6 — economics
 
