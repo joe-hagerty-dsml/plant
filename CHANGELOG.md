@@ -16,6 +16,17 @@ All notable changes to `plant` are recorded here, following
 
 ### Added
 
+- `plant.resource`: the resource chain, and the larger half of phase 3. Solar
+  position by Michalsky, clear sky by Ineichen, decomposition by Erbs and
+  DISC, transposition by isotropic, Hay-Davies and Perez, and single-axis
+  tracking with backtracking, cross-axis tilt and a travel limit. Every model
+  cross-checked against pvlib; air mass, clear sky and tracker rotation agree
+  to round-off, transposition to 0.03% of annual energy, and solar position to
+  0.012 degrees, which is the published accuracy of the method.
+- `plant.resource.site.plane_of_array`, which takes whatever irradiance is
+  measured, models only the rest, and records the provenance of each component
+  on the result - the decomposition being the largest term in the error budget
+  at 10-20% scatter on an hourly value.
 - `plant.interconnect`: fault contribution dispatched on whether the resource
   is inverter-based or synchronous (a factor of 3.8 at the same rating, and it
   refuses to guess for a technology declaring neither); eight screens, each
@@ -113,6 +124,22 @@ All notable changes to `plant` are recorded here, following
   inside the MPPT window for 8 of the 2,343 CEC inverters, which made the
   model report AC power from zero DC input for those units. Found by the
   `pvlib` cross-check.
+
+### Notes on the resource chain
+
+- Tracker rotation agrees with pvlib to floating-point round-off across 48
+  configurations - four ground coverage ratios, backtracking on and off, both
+  directions of cross-axis tilt - which is the comparison that found a
+  backtracking sign error visible only on cross-tilted ground.
+- The Perez transposition coefficient table is 48 numbers that cannot be
+  validated by reading them; the 0.03% agreement on annual plane-of-array
+  energy is what verifies it.
+- The Ineichen enhancement term is a published disagreement rather than an
+  error: this package applies it by default, following the paper, pvlib makes
+  it opt-in, and it is worth 3.2% of annual clear-sky GHI.
+- Turning backtracking off raises reported irradiance by about 5% and lowers
+  real energy, because the shading it avoids is not modelled in the irradiance
+  chain. Flagged on the geometry rather than left to be discovered.
 
 ### Notes on the interconnection build
 

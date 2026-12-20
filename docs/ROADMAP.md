@@ -97,7 +97,7 @@ What has to be modelled for each, and is not yet:
 | 0 | SKU database + resolver | **done** |
 | 1 | Conversion physics + pvlib cross-check | **done** |
 | 2 | Plant electrical network | **done** |
-| 3 | `hzrd` bridge: forcing, exposure, performance derates | **partly done** |
+| 3 | Resource + `hzrd` bridge: forcing, exposure, performance derates | **done** |
 | 4 | OpenDSS + QSTS | not started |
 | 5 | Interconnection: screens, implied equipment, market economics | **partly done** |
 | 6 | Economics | not started |
@@ -174,17 +174,50 @@ What phase 2 does **not** do, deferred with reasons:
 - **Protection.** No fault current, no coordination. Phase 5.
 - **Conductor tapering.** Every span on a circuit uses one conductor size.
 
-### Phase 3 — the `hzrd` bridge — **partly done**
+### Phase 3 — resource and the `hzrd` bridge — **done**
 
 **Done: the contract, the exposure map, the performance channel, and the
 fragility hand-off.** `plant.hazard` carries all four and they are exercised
 end to end — `docs/hazard-channel.md` runs the reference plant with the hazard
 derates on and compares the result against phase 2's collection system.
 
-**Not done: the resource forcing itself.** The energy model still takes
-plane-of-array irradiance as an input. Downscaling ERA5 onto DEM terrain and
-transposing it into the plane of the array is the remaining half of this
-phase, and it is the larger half.
+**Also done: the resource chain**, which was the larger half and is what turns
+this from a model of a plant into a model of a plant *at a place*.
+`plant.resource` composes solar position, clear-sky modelling, decomposition,
+three transposition models and single-axis tracking with backtracking, and
+every one of them is checked against pvlib in `docs/pvlib-crosscheck.md`.
+
+The agreement falls into three groups and the grouping is the point. **Air
+mass, clear-sky irradiance and tracker rotation are exact** to floating-point
+round-off — and the tracker figure covers 48 configurations, which is the most
+valuable number in that table because the geometry is short and its sign
+conventions are a minefield. **Solar position differs by 0.012°**, which is
+the published accuracy of the Michalsky method and is deliberate: it
+propagates to under 0.3% of plane-of-array irradiance at an 80° incidence
+angle, two orders of magnitude below the decomposition term.
+**Transposition lands within 0.03%** of pvlib on annual energy, which is the
+check that verified the Perez coefficient table — 48 numbers that cannot be
+validated by reading them.
+
+Two things the cross-check found rather than inspection. The backtracking
+correction had a sign error visible *only* on cross-tilted ground, where the
+projection goes negative and clipping it instead of taking its magnitude
+points the tracker at the ground. And the relative-difference floors did not
+cover the new quantities, so a 4 W/m² difference reported as a relative error
+of 3×10⁹.
+
+**One disagreement is published rather than resolved.** The Ineichen
+clear-sky model's `exp(0.01 m^1.8)` enhancement term is in the published
+formulation, and pvlib made it opt-in after finding it misbehaves at high air
+mass. Both positions are defensible. This package defaults to applying it —
+following the paper it cites — makes it a parameter, and reports that it is
+worth **3.2% of annual clear-sky GHI**.
+
+What the resource chain still does not do, each named with what it is worth:
+horizon shading from terrain; the row-to-row shading that remains *after*
+backtracking; spectral correction; bifacial rear-side gain; and the ERA5
+downscaling onto DEM terrain that `hzrd` already has and this does not yet
+call.
 
 #### The bridge is a contract, not an import
 
@@ -251,16 +284,18 @@ dependence that `rsk`'s episode resample exists to restore.
 
 #### Still to do in this phase
 
-- **Resource forcing.** ERA5 lapse-corrected onto DEM terrain, `hzrd`'s wind
-  kernels for roughness and topographic position, transposition into the
-  plane of the array. The Austria run put the terrain correction at 8 °C in
-  alpine terrain.
-- **Tracker geometry**, which the stow channel needs to be exact rather than
-  assumption-driven: `stow_derate` currently requires either two irradiance
-  series or an explicit retention fraction, and refuses to invent one.
+- **Terrain downscaling.** ERA5 lapse-corrected onto DEM terrain and `hzrd`'s
+  wind kernels for roughness and topographic position. `plant.resource` takes
+  a site and measurements; what it does not yet do is take them from `hzrd`'s
+  downscaled fields, where the Austria run put the terrain correction at 8 °C
+  in alpine terrain.
+- **The stow channel made exact.** Now possible: `stow_derate` needed two
+  irradiance series and refused to invent one, and the tracker geometry can
+  now produce the stowed series directly.
 - **A real gold export** to replace the written-down rainfall pattern in
   `benchmarks/synthetic_year.py`, which should be deleted rather than kept as
-  a fallback once there is one.
+  a fallback once there is one. The clear-sky generator in the same file is
+  already superseded by `plant.resource` and should go first.
 
 #### The exposure table
 

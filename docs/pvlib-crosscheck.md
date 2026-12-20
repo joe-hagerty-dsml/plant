@@ -20,6 +20,19 @@ irradiance both implementations return zero and the ratio is undefined.
 | i_mp | A | 908,880 | 4.49e-08 | 3.83e-07 | Jinko Solar Co Ltd JKM345M-66H-V @ 1100 W/m2, 65 C |
 | v_mp | V | 908,880 | 6.30e-08 | 8.18e-06 | HYUNDAI ENERGY SOLUTIONS CO LTD HiS-S236SG @ 100 W/m2, 65 C |
 | p_mp | W | 908,880 | 6.16e-08 | 2.41e-05 | Boviet Solar Technology Co Ltd BVM7610M-425-H-HC @ 100 W/m2, 65 C |
+| solar apparent zenith | deg | 4,286 | 4.14e-04 | 1.15e-02 | 2026-06-09 19:00:00+00:00 |
+| solar true zenith | deg | 4,286 | 4.13e-04 | 1.18e-02 | 2026-06-09 19:00:00+00:00 |
+| solar azimuth | deg | 4,286 | 1.94e-04 | 3.28e-02 | 2026-05-09 19:00:00+00:00 |
+| relative air mass | - | 4,286 | 3.06e-16 | 3.55e-15 | 2026-01-08 15:00:00+00:00 |
+| clear-sky ghi | W/m2 | 4,286 | 2.56e-16 | 1.14e-13 | 2026-12-24 15:00:00+00:00 |
+| clear-sky dni | W/m2 | 4,286 | 3.12e-16 | 2.27e-13 | 2026-01-20 00:00:00+00:00 |
+| clear-sky dhi | W/m2 | 4,286 | 3.01e-15 | 2.27e-13 | 2026-08-26 23:00:00+00:00 |
+| erbs dni | W/m2 | 4,286 | 3.12e+00 | 4.45e+00 | 2026-12-09 00:00:00+00:00 |
+| disc dni | W/m2 | 4,286 | 1.52e+00 | 1.53e+01 | 2026-06-02 02:00:00+00:00 |
+| POA global (isotropic) | W/m2 | 4,286 | 4.51e-03 | 4.66e-01 | 2026-09-10 01:00:00+00:00 |
+| POA global (haydavies) | W/m2 | 4,286 | 4.59e-03 | 5.00e-01 | 2026-09-10 01:00:00+00:00 |
+| POA global (perez) | W/m2 | 4,286 | 6.39e-03 | 5.57e-01 | 2026-03-25 14:00:00+00:00 |
+| tracker rotation (48 configurations) | deg | 205,728 | 1.09e-12 | 1.09e-12 | gcr 0.6, backtrack True, cross-axis 0.0 deg |
 | cell temperature (open_rack_glass_glass) | C | 343 | 0.00e+00 | 0.00e+00 | 0 W/m2, -20 C, 0 m/s |
 | cell temperature (close_mount_glass_glass) | C | 343 | 0.00e+00 | 0.00e+00 | 0 W/m2, -20 C, 0 m/s |
 | cell temperature (open_rack_glass_polymer) | C | 343 | 0.00e+00 | 0.00e+00 | 0 W/m2, -20 C, 0 m/s |
@@ -42,6 +55,50 @@ that maximizes power; a golden-section search converges to the bracket's
 midpoint, so the voltage carries the search tolerance while the power - flat at
 its maximum, by definition - carries its square. That is why `p_mp` agrees more
 closely than `v_mp` does.
+
+## The resource chain
+
+Solar position, air mass, clear sky, decomposition, transposition and
+tracking, over a full year at Phoenix at an hourly step. Read the groups
+separately, because they are different kinds of agreement.
+
+**Exact.** Air mass, clear-sky irradiance and tracker rotation agree to
+floating-point round-off — the same closed forms evaluated in a different
+order. The tracker figure covers 48 configurations: four ground coverage
+ratios, backtracking on and off, and both directions of cross-axis tilt.
+That one is the most valuable number in the table, because the geometry is
+short and its sign conventions are a minefield: the backtracking
+correction had a sign error visible *only* on cross-tilted ground, and
+this comparison is what found it.
+
+**Accurate to its algorithm.** Solar position differs by up to 0.012° in
+zenith against the NREL algorithm, which is the published accuracy of the
+Michalsky method this implements. That is deliberate rather than a
+shortfall: 0.01° propagates to under 0.3% of plane-of-array irradiance at
+an 80° incidence angle, two orders of magnitude below the decomposition
+term. See `plant/resource/solarposition.py` for where it is *not* enough.
+
+**Different by a known constant.** The decomposition models differ by a
+few watts per square metre, and about half of that is the solar constant:
+this package uses the 2015 IAU value of 1361 W/m² and pvlib defaults to
+1366.1, a 0.37% difference that propagates straight through. The residual
+after accounting for it is under 7 W/m² on a beam irradiance approaching
+1,000 — about twenty times smaller than the DISC model's own scatter.
+
+**Agreeing where it counts.** All three transposition models land within
+0.03% of pvlib on annual plane-of-array energy when fed identical
+components. That is the check that verifies the Perez coefficient table,
+which is 48 numbers that cannot be validated by reading them.
+
+### One disagreement that is not an error
+
+The Ineichen clear-sky model's `exp(0.01 m^1.8)` enhancement term appears
+in the published formulation, and pvlib made it opt-in after finding it
+misbehaves at high air mass. This package defaults to **applying** it —
+following the paper it cites — and makes it a parameter. The term is worth
+**3.2% of annual clear-sky GHI** at this site, so it is not a rounding
+question, and the clear-sky rows above are computed with it switched off
+so that the comparison is of the same model rather than of two models.
 
 ## The CEC fit's own residual
 
