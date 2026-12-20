@@ -54,7 +54,8 @@ from datetime import date
 
 from plant.sku.records import (
     BreakerSKU,
-    Cost,
+    Confidence,
+    CostBand,
     FuseSKU,
     InstrumentTransformerSKU,
     Provenance,
@@ -109,14 +110,21 @@ _RELAY_PROV = _provenance("Representative numerical relay (IEEE 1547 clause 6)")
 _CT_PROV = _provenance("Representative instrument transformer (IEEE C57.13)")
 
 
-def _cost(amount: float, basis: str, lead: float | None, source: str) -> Cost:
-    return Cost(
-        amount=amount,
+def _cost(amount: float, basis: str, lead: float | None, source: str) -> CostBand:
+    """A budgetary band around a midpoint.
+
+    Budgetary rather than quoted, so the band comes out at the conventional
+    +/-25%: these are order-of-magnitude figures for a class of part, not
+    quotations for a serial number. The lead time gets the same treatment,
+    because a 78-week breaker is 60 to 96 weeks depending on the quarter.
+    """
+    return CostBand.around(
+        amount,
         basis=basis,
         year=2024,
-        scope="equipment",
-        lead_time_weeks=lead,
         source=source,
+        confidence=Confidence.BUDGETARY,
+        lead_time_weeks=lead,
     )
 
 

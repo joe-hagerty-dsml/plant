@@ -55,7 +55,8 @@ from __future__ import annotations
 from datetime import date
 
 from plant.sku.records import (
-    Cost,
+    Confidence,
+    CostBand,
     ElectrochemicalStackSKU,
     Provenance,
     RotatingMachineSKU,
@@ -93,14 +94,25 @@ _MACHINE_PROV = _prov("Representative rotating machine (DOE WPTO, IEC convention
 _STACK_PROV = _prov("Representative electrochemical stack (IEA Global Hydrogen Review)")
 
 
-def _cost(amount: float, basis: str, lead: float | None) -> Cost:
-    return Cost(
-        amount=amount,
+def _cost(
+    amount: float, basis: str, lead: float | None, *, spread: float | None = None
+) -> CostBand:
+    """A band around a published midpoint.
+
+    Benchmark confidence, so the default spread is the +/-30% a published
+    cost study typically carries. The electrolyzer and fuel-cell entries
+    pass a wider spread explicitly: their prices moved by more than that
+    year on year over the period the figures come from, which is the same
+    reason their staleness horizons are the shortest in the database.
+    """
+    return CostBand.around(
+        amount,
         basis=basis,
         year=2024,
-        scope="equipment",
-        lead_time_weeks=lead,
         source=_SOURCE,
+        confidence=Confidence.BENCHMARK,
+        spread=spread,
+        lead_time_weeks=lead,
     )
 
 
@@ -360,7 +372,7 @@ STACKS: dict[str, ElectrochemicalStackSKU] = {
             sku_class=SKUClass.ELECTROLYZER,
             provenance=_STACK_PROV,
             model="PEM electrolyzer stack",
-            cost=_cost(1_400.0, "per_kw", 52),
+            cost=_cost(1_400.0, "per_kw", 52, spread=0.45),
             technology="PEM",
             rated_power_w=20e6,
             specific_energy_kwh_per_kg=52.0,
@@ -381,7 +393,7 @@ STACKS: dict[str, ElectrochemicalStackSKU] = {
             sku_class=SKUClass.ELECTROLYZER,
             provenance=_STACK_PROV,
             model="alkaline electrolyzer stack",
-            cost=_cost(1_050.0, "per_kw", 48),
+            cost=_cost(1_050.0, "per_kw", 48, spread=0.45),
             technology="alkaline",
             rated_power_w=20e6,
             specific_energy_kwh_per_kg=50.0,
@@ -402,7 +414,7 @@ STACKS: dict[str, ElectrochemicalStackSKU] = {
             sku_class=SKUClass.ELECTROLYZER,
             provenance=_STACK_PROV,
             model="solid oxide electrolyzer stack",
-            cost=_cost(2_600.0, "per_kw", 60),
+            cost=_cost(2_600.0, "per_kw", 60, spread=0.45),
             technology="SOEC",
             rated_power_w=10e6,
             # Below the HHV of hydrogen because part of the energy arrives as
@@ -424,7 +436,7 @@ STACKS: dict[str, ElectrochemicalStackSKU] = {
             sku_class=SKUClass.FUEL_CELL,
             provenance=_STACK_PROV,
             model="PEM fuel cell stack",
-            cost=_cost(2_000.0, "per_kw", 44),
+            cost=_cost(2_000.0, "per_kw", 44, spread=0.45),
             technology="PEM",
             rated_power_w=5e6,
             # Electricity produced per kilogram consumed: the opposite
@@ -445,7 +457,7 @@ STACKS: dict[str, ElectrochemicalStackSKU] = {
             sku_class=SKUClass.FUEL_CELL,
             provenance=_STACK_PROV,
             model="solid oxide fuel cell stack",
-            cost=_cost(3_400.0, "per_kw", 56),
+            cost=_cost(3_400.0, "per_kw", 56, spread=0.45),
             technology="SOFC",
             rated_power_w=5e6,
             # Higher electrical efficiency than PEM and a usable exhaust

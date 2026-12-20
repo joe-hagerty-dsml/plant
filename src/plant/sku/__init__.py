@@ -49,6 +49,15 @@ price, that decides a schedule.
 
 from __future__ import annotations
 
+from plant.sku.benchmarks import (
+    ATB_YEAR,
+    BENCHMARKS,
+    CostBasis,
+    TechnologyCost,
+    benchmark,
+    estimate_capex,
+    total_plant_capex,
+)
 from plant.sku.cache import CACHE_DIR, LibraryCache
 from plant.sku.cec import (
     CEC_INVERTERS_URL,
@@ -58,6 +67,14 @@ from plant.sku.cec import (
     load_modules,
     parse_inverters,
     parse_modules,
+)
+from plant.sku.libraries import (
+    SAM_LIBRARIES,
+    load_sam_libraries,
+    load_srcc_collectors,
+    load_trough_collectors,
+    load_trough_receivers,
+    load_wind_turbines,
 )
 from plant.sku.machinery import MACHINES, STACKS, TRACKERS
 from plant.sku.passive import CONDUCTORS, TRANSFORMERS
@@ -72,11 +89,13 @@ from plant.sku.protection import (
     coordination,
 )
 from plant.sku.records import (
+    CONFIDENCE_SPREAD,
     DEFAULT_STALENESS,
     SKU,
     BreakerSKU,
     ConductorSKU,
-    Cost,
+    Confidence,
+    CostBand,
     ElectrochemicalStackSKU,
     FuseSKU,
     InstrumentTransformerSKU,
@@ -87,10 +106,14 @@ from plant.sku.records import (
     RelaySKU,
     RotatingMachineSKU,
     SKUClass,
+    SolarCollectorSKU,
     Staleness,
     StalenessPolicy,
     TrackerSKU,
     TransformerSKU,
+    TroughCollectorSKU,
+    TroughReceiverSKU,
+    WindTurbineSKU,
 )
 from plant.sku.resolve import (
     AtLeast,
@@ -117,6 +140,13 @@ from plant.sku.switching import (
 )
 
 __all__ = [
+    "ATB_YEAR",
+    "BENCHMARKS",
+    "CostBasis",
+    "TechnologyCost",
+    "benchmark",
+    "estimate_capex",
+    "total_plant_capex",
     "BREAKERS",
     "CACHE_DIR",
     "CURVE_CONSTANTS",
@@ -129,6 +159,7 @@ __all__ = [
     "MACHINES",
     "RECLOSERS",
     "RELAYS",
+    "SAM_LIBRARIES",
     "SKU",
     "STACKS",
     "TRACKERS",
@@ -141,8 +172,10 @@ __all__ = [
     "ConductorSKU",
     "Constraint",
     "Contains",
+    "CONFIDENCE_SPREAD",
+    "Confidence",
     "CoordinationResult",
-    "Cost",
+    "CostBand",
     "CurveShape",
     "CurveStandard",
     "DefiniteTime",
@@ -166,15 +199,24 @@ __all__ = [
     "RelaySKU",
     "RotatingMachineSKU",
     "SKUClass",
+    "SolarCollectorSKU",
     "Staleness",
     "StalenessPolicy",
     "TimeCurrentCurve",
     "TrackerSKU",
     "TransformerSKU",
+    "TroughCollectorSKU",
+    "TroughReceiverSKU",
+    "WindTurbineSKU",
     "coordination",
     "default_catalog",
     "load_inverters",
     "load_modules",
+    "load_sam_libraries",
+    "load_srcc_collectors",
+    "load_trough_collectors",
+    "load_trough_receivers",
+    "load_wind_turbines",
     "parse_inverters",
     "parse_modules",
 ]

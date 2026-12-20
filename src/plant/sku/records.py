@@ -75,7 +75,9 @@ __all__ = [
     "DEFAULT_STALENESS",
     "Provenance",
     "SKU",
-    "Cost",
+    "CostBand",
+    "Confidence",
+    "CONFIDENCE_SPREAD",
     "ModuleSKU",
     "InverterSKU",
     "TransformerSKU",
@@ -88,6 +90,10 @@ __all__ = [
     "TrackerSKU",
     "RotatingMachineSKU",
     "ElectrochemicalStackSKU",
+    "WindTurbineSKU",
+    "SolarCollectorSKU",
+    "TroughCollectorSKU",
+    "TroughReceiverSKU",
 ]
 
 
@@ -121,6 +127,10 @@ class SKUClass(StrEnum):
     HELIOSTAT = "heliostat"
     RECEIVER = "receiver"
     FOUNDATION = "foundation"
+    WIND_TURBINE = "wind_turbine"
+    SOLAR_COLLECTOR = "solar_collector"
+    TROUGH_COLLECTOR = "trough_collector"
+    TROUGH_RECEIVER = "trough_receiver"
 
 
 class Staleness(StrEnum):
@@ -238,6 +248,24 @@ DEFAULT_STALENESS: dict[SKUClass, StalenessPolicy] = {
     SKUClass.HELIOSTAT: StalenessPolicy(warn_after_days=1095, stale_after_days=2555),
     SKUClass.RECEIVER: StalenessPolicy(warn_after_days=1825, stale_after_days=3650),
     SKUClass.FOUNDATION: StalenessPolicy(warn_after_days=3650, stale_after_days=7300),
+    # Wind turbine product lines turn over on roughly a five-year cycle and
+    # the rotor keeps growing; a ten-year-old model is not buildable.
+    SKUClass.WIND_TURBINE: StalenessPolicy(warn_after_days=1825, stale_after_days=3650),
+    # Solar thermal collectors are certified to a test standard and the
+    # certification carries its own date, which is what the staleness is
+    # measured from.
+    SKUClass.SOLAR_COLLECTOR: StalenessPolicy(
+        warn_after_days=2555, stale_after_days=5475
+    ),
+    # Trough collectors and receivers are a small, slow-moving field: the
+    # Luz LS-2 in SAM's library was built in the 1980s and is still the
+    # reference geometry.
+    SKUClass.TROUGH_COLLECTOR: StalenessPolicy(
+        warn_after_days=5475, stale_after_days=10950
+    ),
+    SKUClass.TROUGH_RECEIVER: StalenessPolicy(
+        warn_after_days=3650, stale_after_days=7300
+    ),
 }
 
 
@@ -315,58 +343,112 @@ class Provenance:
         return ", ".join(parts)
 
 
-@dataclass(frozen=True)
-class Cost:
-    """What a part costs, with everything needed to know whether to believe it.
+class Confidence(StrEnum):
+    """How much a price is worth believing, and what spread that implies.
 
-    **Cost data decays faster than equipment data and is treated accordingly.**
-    A transformer's impedance is the same number it was in 2015; its price is
-    not, and between 2021 and 2024 large-transformer lead times roughly tripled
-    while prices rose by more than half. So a cost carries its own year, its
-    own source and its own basis, and :meth:`escalate` will not silently move
-    it across years without being told the index to use.
+    Every public source of equipment cost publishes a *range*, and collapsing
+    one to a point is how an estimate acquires fake precision. The confidence
+    level is what says which kind of number is in hand, and
+    :meth:`CostBand.around` uses it to set a default spread when only a
+    midpoint is known.
+    """
+
+    QUOTED = "quoted"
+    """A real quotation for a real part. Spread is the quote's own validity
+    window, typically a few per cent, and it expires."""
+
+    BUDGETARY = "budgetary"
+    """A vendor's order-of-magnitude figure, or a recent comparable project.
+    Conventionally +/-25%."""
+
+    BENCHMARK = "benchmark"
+    """From a published cost study - the NREL benchmarks, the ATB, Lazard.
+    These publish ranges directly, so a band from one should carry the
+    source's own low and high rather than a default spread."""
+
+    INDICATIVE = "indicative"
+    """An order of magnitude. +/-50%, and a number that should not appear in
+    a decision without saying so."""
+
+
+#: Default half-width by confidence, as a fraction of the midpoint. Used only
+#: by :meth:`CostBand.around`, and only when the source does not publish its
+#: own range - which is the case a band should be least comfortable with.
+CONFIDENCE_SPREAD: dict[Confidence, float] = {
+    Confidence.QUOTED: 0.05,
+    Confidence.BUDGETARY: 0.25,
+    Confidence.BENCHMARK: 0.30,
+    Confidence.INDICATIVE: 0.50,
+}
+
+
+@dataclass(frozen=True)
+class CostBand:
+    """What a part costs, as the range it actually is.
+
+    **This is a band rather than a point on purpose, and it is the central
+    type of the cost side of the database.** There is no public SKU-level
+    price list for any equipment class in this package - not one. Prices
+    exist at technology level with published ranges (the NREL ATB's
+    conservative, moderate and advanced cases; the NREL cost benchmarks'
+    low-mid-high; Lazard's unsubsidised range), or as a vendor's budgetary
+    figure with a stated tolerance. A point estimate is therefore always a
+    range that somebody collapsed, and collapsing it inside the library would
+    throw away the only honest thing about it.
+
+    So the band travels, and :attr:`spread` is a number a reader can act on:
+    a capital estimate built from parts whose bands are each +/-40% does not
+    become precise by being summed.
 
     Parameters
     ----------
-    amount:
-        In ``currency``, for one ``basis`` unit.
+    low, mid, high:
+        In ``currency``, for one ``basis`` unit. ``mid`` is the point a
+        single-number answer would use, and is not required to be the
+        midpoint of the other two - cost distributions are right-skewed,
+        because a project can cost much more than expected and not much
+        less.
     basis:
         What the amount buys: ``"each"``, ``"per_kva"``, ``"per_m"``,
-        ``"per_kw"``, ``"per_kwh"``. Carried as text because the right basis
-        differs by class and a single convention would force absurd ones -
-        a breaker is priced each and a conductor per metre, and neither is
-        usefully expressed in the other's unit.
+        ``"per_kw"``, ``"per_kwh"``.
     year:
         The cost year. Required: an undated cost is a number with no meaning.
     scope:
-        What is included. ``"equipment"`` is the bare part; ``"installed"``
-        adds labour, foundation and commissioning and is typically 1.4 to 2.2
-        times the equipment cost for substation plant. Mixing the two across
-        a capital stack is the most common way an estimate comes out 40% low.
-    lead_time_weeks:
-        Carried alongside the price because for several of these classes it
-        is the binding constraint rather than the cost. A large GSU at 120
-        weeks decides a project schedule in a way its price does not.
-    source:
-        Where the figure came from. Required for the same reason the
-        fragility calibration requires one.
+        ``"equipment"`` is the bare part; ``"installed"`` adds labour,
+        foundation and commissioning, typically 1.4 to 2.2 times equipment
+        for substation plant. Mixing the two across a capital stack is the
+        most common way an estimate comes out 40% low.
+    lead_time_weeks_low, lead_time_weeks_high:
+        A range, for the same reason the price is: a 245 kV breaker quoted
+        at 78 weeks is quoted at 60 to 96 depending on the quarter, and for
+        the high-voltage items the schedule binds before the budget does.
+    confidence, source:
+        What kind of number this is and where it came from. Both required.
     """
 
-    amount: float
+    low: float
+    mid: float
+    high: float
     basis: str
     year: int
+    confidence: Confidence
+    source: str
     currency: str = "USD"
     scope: str = "equipment"
-    lead_time_weeks: float | None = None
-    source: str = ""
+    lead_time_weeks_low: float | None = None
+    lead_time_weeks_high: float | None = None
 
     def __post_init__(self) -> None:
-        if self.amount < 0:
-            raise ValueError("cost cannot be negative")
+        if not 0.0 <= self.low <= self.mid <= self.high:
+            raise ValueError(
+                f"cost band [{self.low}, {self.mid}, {self.high}] is not ordered "
+                "and non-negative. A midpoint outside its own band is the kind "
+                "of error that survives every later check."
+            )
         if not self.source:
             raise ValueError(
-                "a Cost needs a source. An untraceable price is a number with "
-                "no meaning, and it will be quoted anyway."
+                "a CostBand needs a source. An untraceable price is a number "
+                "with no meaning, and it will be quoted anyway."
             )
         if self.scope not in {"equipment", "installed"}:
             raise ValueError(
@@ -374,9 +456,118 @@ class Cost:
                 "Mixing the two across a capital stack is the usual way an "
                 "estimate comes out low."
             )
+        lead = (self.lead_time_weeks_low, self.lead_time_weeks_high)
+        if (lead[0] is None) != (lead[1] is None):
+            raise ValueError(
+                "a lead time needs both ends or neither. Half a lead-time band "
+                "reads as a point estimate to every caller that checks only "
+                "one end."
+            )
+        if lead[0] is not None and not 0.0 <= lead[0] <= lead[1]:
+            raise ValueError(
+                f"lead time [{lead[0]}, {lead[1]}] is not ordered and "
+                "non-negative."
+            )
 
-    def escalate(self, to_year: int, *, index: dict[int, float]) -> Cost:
-        """Move the cost to another year using an explicit index.
+    @classmethod
+    def around(
+        cls,
+        mid: float,
+        *,
+        basis: str,
+        year: int,
+        source: str,
+        confidence: Confidence = Confidence.BUDGETARY,
+        spread: float | None = None,
+        scope: str = "equipment",
+        currency: str = "USD",
+        lead_time_weeks: float | None = None,
+        lead_time_spread: float = 0.25,
+    ) -> CostBand:
+        """A band from a midpoint and a stated spread.
+
+        For the common case where a source gives one number and a tolerance
+        rather than a range. The spread comes from the confidence level if
+        not given, so that a point estimate cannot enter the database
+        pretending to be exact - the worst it can do is enter as a
+        conventional +/-25%, labelled.
+        """
+        half = CONFIDENCE_SPREAD[confidence] if spread is None else spread
+        lead_low = lead_high = None
+        if lead_time_weeks is not None:
+            lead_low = lead_time_weeks * (1.0 - lead_time_spread)
+            lead_high = lead_time_weeks * (1.0 + lead_time_spread)
+        return cls(
+            low=mid * (1.0 - half),
+            mid=mid,
+            high=mid * (1.0 + half),
+            basis=basis,
+            year=year,
+            confidence=confidence,
+            source=source,
+            currency=currency,
+            scope=scope,
+            lead_time_weeks_low=lead_low,
+            lead_time_weeks_high=lead_high,
+        )
+
+    # -- reading the band ------------------------------------------------
+    @property
+    def amount(self) -> float:
+        """The midpoint, for callers that want one number.
+
+        Named ``amount`` so that a point-estimate call site reads the same as
+        it did before bands existed - but every such call site is discarding
+        :attr:`spread`, and the property exists to make that a visible choice
+        rather than the only option.
+        """
+        return self.mid
+
+    @property
+    def spread(self) -> float:
+        """``high / low - 1``: the ratio between the ends of the band.
+
+        Note that this is **not** the plus-or-minus figure a source quotes: a
+        band stated as +/-35% has a spread of 108%, because 1.35/0.65 is
+        2.08. Both are correct and they are easy to confuse, so
+        :attr:`half_width` is the one reports print and this one is the ratio
+        a cost model multiplies by.
+        """
+        return self.high / self.low - 1.0 if self.low > 0 else float("inf")
+
+    @property
+    def half_width(self) -> float:
+        """The plus-or-minus figure, as a fraction of the midpoint.
+
+        What a source means when it says "+/-25%", and what a report should
+        print. Above about 0.4 the estimate is an order-of-magnitude
+        statement whatever its decimal places suggest.
+        """
+        return (self.high - self.low) / (2.0 * self.mid) if self.mid > 0 else float("inf")
+
+    @property
+    def lead_time_weeks(self) -> float | None:
+        """Midpoint lead time, where one is recorded."""
+        if self.lead_time_weeks_low is None or self.lead_time_weeks_high is None:
+            return None
+        return 0.5 * (self.lead_time_weeks_low + self.lead_time_weeks_high)
+
+    def at(self, position: float) -> float:
+        """Linear interpolation across the band. 0 is low, 0.5 mid, 1 high.
+
+        For running a capital estimate at a consistent position across every
+        part - which is the right way to build a pessimistic case, rather
+        than taking the high end of the one item somebody happens to be
+        worried about.
+        """
+        if not 0.0 <= position <= 1.0:
+            raise ValueError("position must be in [0, 1]")
+        if position <= 0.5:
+            return self.low + (self.mid - self.low) * (position / 0.5)
+        return self.mid + (self.high - self.mid) * ((position - 0.5) / 0.5)
+
+    def escalate(self, to_year: int, *, index: dict[int, float]) -> CostBand:
+        """Move the whole band to another year using an explicit index.
 
         The index is an argument and has no default. A general inflation
         figure is the wrong deflator for electrical plant - the producer
@@ -392,25 +583,45 @@ class Cost:
                     "interpolating the assumption that matters most."
                 )
         factor = index[to_year] / index[self.year]
-        return Cost(
-            amount=self.amount * factor,
+        # A quote is precise because it is dated. Push it through an index
+        # and the precision goes with the date: what comes out is a budgetary
+        # number carrying a vendor's name, which is a different claim. Every
+        # other confidence level survives, because escalating a benchmark
+        # leaves it a benchmark.
+        confidence = (
+            Confidence.BUDGETARY
+            if self.confidence is Confidence.QUOTED and factor != 1.0
+            else self.confidence
+        )
+        return CostBand(
+            low=self.low * factor,
+            mid=self.mid * factor,
+            high=self.high * factor,
             basis=self.basis,
             year=to_year,
+            confidence=confidence,
+            source=(
+                self.source
+                if factor == 1.0
+                else f"{self.source}, escalated from {self.year} by {factor:.3f}"
+            ),
             currency=self.currency,
             scope=self.scope,
-            lead_time_weeks=self.lead_time_weeks,
-            source=f"{self.source}, escalated from {self.year} by {factor:.3f}",
+            lead_time_weeks_low=self.lead_time_weeks_low,
+            lead_time_weeks_high=self.lead_time_weeks_high,
         )
 
     def describe(self) -> str:
-        lead = (
-            f", {self.lead_time_weeks:g} week lead"
-            if self.lead_time_weeks is not None
-            else ""
-        )
+        lead = ""
+        if self.lead_time_weeks_low is not None:
+            lead = (
+                f", {self.lead_time_weeks_low:.0f}-"
+                f"{self.lead_time_weeks_high:.0f} week lead"
+            )
         return (
-            f"{self.currency} {self.amount:,.0f} {self.basis} "
-            f"({self.year}, {self.scope}{lead})"
+            f"{self.currency} {self.low:,.0f}-{self.mid:,.0f}-{self.high:,.0f} "
+            f"{self.basis} ({self.year}, {self.scope}, {self.confidence}, "
+            f"+/-{100 * self.half_width:.0f}%{lead})"
         )
 
 
@@ -436,7 +647,7 @@ class SKU:
     provenance: Provenance
     manufacturer: str = ""
     model: str = ""
-    cost: Cost | None = None
+    cost: CostBand | None = None
 
     def staleness(
         self, asof: date, policy: StalenessPolicy | None = None
@@ -1166,3 +1377,291 @@ class ElectrochemicalStackSKU(SKU):
     operating_pressure_bar: float = 30.0
     operating_temperature_c: float = 60.0
     water_l_per_kg: float = 9.0
+
+
+# ==========================================================================
+# Technologies beyond photovoltaics
+# ==========================================================================
+
+
+@dataclass(frozen=True)
+class WindTurbineSKU(SKU):
+    """A wind turbine, by the power curve that is the whole of its behaviour.
+
+    A turbine is its curve. Rated power says what it can do at one wind
+    speed; the curve says what it does at every wind speed, and since a site's
+    energy is the integral of the curve against the wind distribution, two
+    turbines of the same rating with different curves are different machines.
+
+    Parameters
+    ----------
+    wind_speeds_ms, power_kw:
+        The curve, as matched arrays. SAM's library publishes it on a 1 m/s
+        grid from 0 to 30 and this carries it verbatim rather than fitting a
+        parameterisation, because the cut-out behaviour — power dropping to
+        zero above about 25 m/s — is a step that no smooth fit reproduces.
+    iec_class:
+        IEC 61400-1 wind class, which says what turbulence and extreme wind
+        the structure was designed for. Class I is a high-wind site and
+        Class III a low-wind one with a larger rotor for the same generator,
+        and putting a Class III machine on a Class I site is a structural
+        question rather than an energy one.
+    specific_power_w_per_m2:
+        Rated power over swept area. The number that actually classifies a
+        modern turbine: below about 250 W/m² is a low-specific-power machine
+        built to raise capacity factor at a low-wind site, and above 400 is
+        an older high-wind design.
+    """
+
+    rated_kw: float = 0.0
+    rotor_diameter_m: float = 0.0
+    iec_class: str = ""
+    wind_speeds_ms: tuple[float, ...] = field(default_factory=tuple)
+    power_kw: tuple[float, ...] = field(default_factory=tuple)
+    hub_height_m: float = 0.0
+
+    def __post_init__(self) -> None:
+        if len(self.wind_speeds_ms) != len(self.power_kw):
+            raise ValueError(
+                f"{self.key}: the power curve has {len(self.wind_speeds_ms)} wind "
+                f"speeds and {len(self.power_kw)} powers. A curve with mismatched "
+                "axes silently interpolates against the wrong speeds."
+            )
+
+    @property
+    def swept_area_m2(self) -> float:
+        import math  # noqa: PLC0415
+
+        return math.pi * (self.rotor_diameter_m / 2.0) ** 2
+
+    @property
+    def specific_power_w_per_m2(self) -> float:
+        area = self.swept_area_m2
+        return (self.rated_kw * 1000.0 / area) if area > 0 else 0.0
+
+    @property
+    def cut_in_ms(self) -> float:
+        """Where sustained generation starts: the beginning of the run of
+        non-zero powers that reaches rated without returning to zero.
+
+        Not simply the first non-zero power, which was this property's first
+        definition and was wrong for one machine in SAM's library. The Evance
+        R-9000 publishes 9 W at 0.59 m/s and 5 W at 1.0 m/s, then zero at
+        1.53, 2.03 and 2.5, then a real start at 3.0 - so the naive reading
+        gave a 5.5 m rotor a cut-in of 0.59 m/s, which is not a wind speed any
+        turbine starts at. Those two points are measurement noise around zero.
+
+        Note what this deliberately does **not** do: threshold on a fraction
+        of rated power. Enercon publishes 2 kW at 2 m/s for the 2.3 MW E70,
+        which is 0.09% of rated and is a genuine specification the company
+        advertises. A 1%-of-rated threshold would have overridden the
+        manufacturer's own figure on 43 of the 287 turbines. Returning to
+        zero is the signature of noise; being small is not.
+        """
+        powers = self.power_kw
+        if not powers:
+            return 0.0
+        last_zero = -1
+        for index in range(powers.index(max(powers)), -1, -1):
+            if powers[index] <= 0.0:
+                last_zero = index
+                break
+        if last_zero + 1 < len(self.wind_speeds_ms):
+            return self.wind_speeds_ms[last_zero + 1]
+        return 0.0
+
+    @property
+    def cut_out_ms(self) -> float:
+        """Speed above which the turbine shuts down.
+
+        Read off the curve rather than carried separately, so the two cannot
+        disagree. Returns the highest speed in the curve when the turbine
+        never cuts out within it.
+        """
+        last = 0.0
+        for speed, power in zip(self.wind_speeds_ms, self.power_kw, strict=True):
+            if power > 0.0:
+                last = speed
+        return last
+
+    def power_at(self, wind_speed_ms):
+        """Interpolate the curve. Zero outside the cut-in and cut-out band.
+
+        Linear interpolation between the published points, which is what SAM
+        does and is right for a curve published on a 1 m/s grid: a spline
+        would overshoot around the knee at rated power, inventing output the
+        machine does not make.
+        """
+        import numpy as np  # noqa: PLC0415
+
+        speeds = np.asarray(self.wind_speeds_ms, dtype=float)
+        powers = np.asarray(self.power_kw, dtype=float)
+        query = np.asarray(wind_speed_ms, dtype=float)
+        out = np.interp(query, speeds, powers, left=0.0, right=0.0)
+        return np.where(query > self.cut_out_ms, 0.0, out)
+
+
+@dataclass(frozen=True)
+class SolarCollectorSKU(SKU):
+    """A solar thermal collector, by its certified efficiency line.
+
+    The SRCC certification publishes a collector as two numbers: the optical
+    efficiency at zero temperature difference and the slope of its loss with
+    temperature difference. That is the Hottel-Whillier-Bliss form, and it is
+    enough to say what the collector does at any operating temperature.
+
+    Parameters
+    ----------
+    fr_ta:
+        ``F_R (tau alpha)`` — the intercept. What fraction of the incident
+        irradiance reaches the fluid when the fluid is at ambient.
+    fr_ul:
+        ``F_R U_L`` in W/m²·K — the slope. How fast the efficiency falls as
+        the fluid gets hotter than ambient. A low slope is what lets an
+        evacuated tube work at 150 °C where a flat plate cannot.
+    iam:
+        Incidence angle modifier coefficient, in the ASHRAE ``b0`` form.
+    """
+
+    srcc_number: str = ""
+    collector_type: str = ""
+    test_fluid: str = ""
+    test_flow_kg_per_s: float = 0.0
+    area_m2: float = 0.0
+    fr_ta: float = 0.0
+    fr_ul: float = 0.0
+    iam: float = 0.0
+
+    def efficiency_at(self, delta_t_k: float, irradiance_w_m2: float = 1000.0) -> float:
+        """Collector efficiency at an operating temperature difference.
+
+        ``eta = F_R(tau alpha) - F_R U_L * dT / G``. Clipped at zero: above
+        the stagnation point the collector loses more than it gains and
+        produces nothing, rather than negative heat.
+        """
+        if irradiance_w_m2 <= 0:
+            return 0.0
+        return max(self.fr_ta - self.fr_ul * delta_t_k / irradiance_w_m2, 0.0)
+
+    def stagnation_delta_t_k(self, irradiance_w_m2: float = 1000.0) -> float:
+        """Temperature difference at which output falls to zero.
+
+        The number that decides what a collector is for. At 1,000 W/m² a
+        glazed flat plate stagnates 150-200 K above ambient, an evacuated
+        tube 250-350 K, and a concentrating evacuated tube higher still —
+        which is the whole reason to pay for one.
+
+        (An earlier version of this docstring said 60-80 K, which is the
+        *operating* temperature difference a flat plate is used at, not its
+        stagnation point. Ingesting the SRCC library and reading the numbers
+        off it is what caught the error.)
+        """
+        return (
+            self.fr_ta * irradiance_w_m2 / self.fr_ul if self.fr_ul > 0 else float("inf")
+        )
+
+
+@dataclass(frozen=True)
+class TroughCollectorSKU(SKU):
+    """A parabolic trough collector assembly, by its optics.
+
+    The mirror, its geometry and every optical loss between the sun and the
+    receiver. The losses multiply, and the product is what SAM calls the
+    optical efficiency — typically 0.75 for a well-kept field, which is the
+    ceiling on everything a trough plant does.
+
+    Parameters
+    ----------
+    iam_f0, iam_f1, iam_f2, iam_f3:
+        Incidence angle modifier as a polynomial in the incidence angle.
+        Troughs track on one axis, so they run at a substantial incidence
+        angle for most of the year, and this is a larger term for a trough
+        than for a flat-plate array.
+    tracking_error, geometry_effects, mirror_reflectance, dirt_on_mirror,
+    general_optical_error:
+        The loss chain, each a multiplier at or below one. Kept separate
+        rather than multiplied because they are bought differently: mirror
+        reflectance comes with the glass, dirt comes with the washing
+        schedule, and tracking error comes with the drive.
+    """
+
+    description: str = ""
+    aperture_area_m2: float = 0.0
+    aperture_width_m: float = 0.0
+    assembly_length_m: float = 0.0
+    modules_per_assembly: int = 0
+    focal_length_m: float = 0.0
+    iam_f0: float = 1.0
+    iam_f1: float = 0.0
+    iam_f2: float = 0.0
+    iam_f3: float = 0.0
+    tracking_error: float = 1.0
+    geometry_effects: float = 1.0
+    mirror_reflectance: float = 1.0
+    dirt_on_mirror: float = 1.0
+    general_optical_error: float = 1.0
+
+    @property
+    def optical_efficiency(self) -> float:
+        """The product of the loss chain at normal incidence."""
+        return (
+            self.tracking_error
+            * self.geometry_effects
+            * self.mirror_reflectance
+            * self.dirt_on_mirror
+            * self.general_optical_error
+        )
+
+    def incidence_angle_modifier(self, aoi_deg: float) -> float:
+        """The IAM polynomial, evaluated at an incidence angle.
+
+        Zero at and beyond 90 degrees, for the same reason as the
+        flat-plate modifier in :mod:`plant.convert.iam`: the mirror is
+        edge-on and collects nothing.
+        """
+        import math  # noqa: PLC0415
+
+        if aoi_deg >= 90.0:
+            return 0.0
+        theta = math.radians(aoi_deg)
+        cos_theta = max(math.cos(theta), 1e-9)
+        value = (
+            self.iam_f0
+            + self.iam_f1 * theta / cos_theta
+            + self.iam_f2 * theta**2 / cos_theta
+            + self.iam_f3 * theta**3 / cos_theta
+        )
+        return max(min(value, 1.0), 0.0)
+
+
+@dataclass(frozen=True)
+class TroughReceiverSKU(SKU):
+    """A trough receiver tube, by its absorptance, emittance and vacuum.
+
+    The receiver is where a trough plant's thermal loss lives, and the
+    parameters that set it are a coating property and a vacuum.
+    ``emittance_at_400c`` is the one that matters most: a selective coating
+    absorbs the solar spectrum and refuses to radiate in the infrared, and
+    when the vacuum is lost the annulus convects and the loss roughly
+    triples.
+
+    ``glazing_intact`` and ``annulus_gas`` are carried because a real field
+    has a few per cent of tubes in each failed state at any time, and a model
+    that assumes every tube is perfect overstates a plant's output by more
+    than most of the terms it is careful about.
+    """
+
+    description: str = ""
+    absorber_inner_d_m: float = 0.0
+    absorber_outer_d_m: float = 0.0
+    envelope_inner_d_m: float = 0.0
+    envelope_outer_d_m: float = 0.0
+    absorber_absorptance: float = 0.0
+    envelope_transmittance: float = 0.0
+    envelope_absorptance: float = 0.0
+    emittance_at_400c: float = 0.0
+    annulus_gas: str = ""
+    annulus_pressure_torr: float = 0.0
+    glazing_intact: bool = True
+    design_heat_loss_w_per_m: float = 0.0
+    dirt_on_receiver: float = 1.0

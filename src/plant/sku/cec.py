@@ -69,6 +69,7 @@ __all__ = [
     "parse_inverters",
     "load_modules",
     "load_inverters",
+    "dedupe_by_key",
 ]
 
 # SAM's redistribution of the CEC lists. The CEC's own publication is a
@@ -235,8 +236,13 @@ def _date_basis(dates: list[date | None]) -> tuple[str, date | None]:
     return "listed", None
 
 
-def _dedupe(records: list) -> tuple[list, list[tuple[str, str]]]:
+def dedupe_by_key(records: list) -> tuple[list, list[tuple[str, str]]]:
     """Keep the first row per key; reject the rest, saying what differed.
+
+    Public, and shared with :mod:`plant.sku.libraries`, because the problem
+    is not specific to the CEC lists: SAM's wind turbine library has
+    duplicate names too, and the second ingestion module hit the same wall
+    the first one did.
 
     The CEC lists ``Name`` as the only identifier, and 36 module names appear
     twice with different parameter fits. Something has to give: a catalog
@@ -380,7 +386,7 @@ def parse_modules(
         except (ValueError, TypeError) as exc:
             rejected.append((name or "<unnamed row>", str(exc)))
 
-    records, duplicates = _dedupe(records)
+    records, duplicates = dedupe_by_key(records)
     return Library(
         records=tuple(records),
         rejected=tuple(rejected + duplicates),
@@ -472,7 +478,7 @@ def parse_inverters(
         except (ValueError, TypeError) as exc:
             rejected.append((name or "<unnamed row>", str(exc)))
 
-    records, duplicates = _dedupe(records)
+    records, duplicates = dedupe_by_key(records)
     return Library(
         records=tuple(records),
         rejected=tuple(rejected + duplicates),

@@ -8,6 +8,18 @@ All notable changes to `plant` are recorded here, following
 
 ### Changed
 
+- **Prices are bands, not numbers.** `Cost` is replaced by `CostBand`
+  throughout: a low, mid and high with a `Confidence` level that sets the
+  default width — 5% for a quote, 25% budgetary, 30% benchmark, 50%
+  indicative. A point estimate is no longer representable, because no
+  SKU-level price database for power plant equipment exists and a point price
+  is therefore always a fabrication. A bill of materials reports
+  `mid / band / ±%` and takes its **weakest** constituent confidence rather
+  than an average, since averaging lets nine quoted items launder one guess.
+  `escalate()` still refuses to move a band across years without an index, and
+  now downgrades a `QUOTED` band when it does, because a quote is precise by
+  virtue of being dated.
+
 - **Scope.** The package was fixed at utility-scale PV plus storage, on the
   argument that breadth was not reproducible. That was wrong and is reversed.
   The depth is in the shared layer, not in the conversion physics: phases 1 to
@@ -15,6 +27,28 @@ All notable changes to `plant` are recorded here, following
   the single-diode model knew it was PV. `plant.tech` is the correction.
 
 ### Added
+
+- **`plant.sku.benchmarks`: technology-level cost bands.** 26 technologies —
+  photovoltaic in four arrangements, wind in three, eight storage chemistries
+  and shapes, two CSP configurations, electrolyzers, fuel cells and hydrogen
+  turbines in peaking and baseload duty — with overnight capital, fixed O&M
+  and, for storage, a split between $/kW and $/kWh. Sourced to the NREL ATB,
+  the NREL cost benchmarks, PNNL's storage assessment and Lazard. Every band
+  excludes interconnection, which is modelled bottom-up from parts, and
+  `total_plant_capex` is the one place the two are added.
+
+- **`plant.sku.libraries`: five more SAM libraries.** 296 wind turbines with
+  measured power curves, 437 SRCC-certified solar thermal collectors, and the
+  physical trough collectors and receivers — bringing the catalogue to 24,796
+  parts across 19 classes. `SAM_LIBRARIES` documents all fourteen libraries
+  SAM ships, with a row count and the reason for each one not read, verified
+  against SAM's repository rather than recalled.
+
+- `benchmarks/duration_crossover.py`: where each storage technology wins, as a
+  region rather than a number.
+
+- `docs/cost-data.md`: what price data exists for power plant equipment, what
+  does not, and the two-tier structure that follows.
 
 - `plant.resource`: the resource chain, and the larger half of phase 3. Solar
   position by Michalsky, clear sky by Ineichen, decomposition by Erbs and
@@ -118,6 +152,32 @@ All notable changes to `plant` are recorded here, following
   deferred inside the completed phases.
 
 ### Fixed
+
+- **`WindTurbineSKU.cut_in_ms` was fooled by measurement noise.** Defined as
+  the lowest speed with non-zero power, it credited the Evance R-9000 — a
+  5.5 m rotor — with a 0.59 m/s cut-in, because the library publishes 9 W at
+  0.59 m/s and 5 W at 1.0 before returning to zero until a real start at 3.0.
+  Now the start of the run that reaches rated without returning to zero.
+  Deliberately *not* a threshold on a fraction of rated: Enercon publishes
+  2 kW at 2 m/s for the 2.3 MW E70, which is 0.09% of rated and a published
+  specification, and a 1%-of-rated rule would have overridden the manufacturer
+  on 43 of 287 turbines.
+
+- **The vanadium flow battery note contradicted the table it was attached
+  to.** It repeated the received wisdom that flow crosses lithium past 8–10
+  hours; the bands in the same module show flow's energy cost above lithium's
+  at every duration, because lithium fell below vanadium after the thesis was
+  formed. The note now says so and a test keeps the two agreeing.
+
+- `SolarCollectorSKU.stagnation_delta_t_k` claimed a flat plate stagnates
+  60–80 K above ambient. That is its *operating* difference; stagnation is
+  150–200 K. Caught by ingesting the SRCC library and reading the numbers off
+  it.
+
+- `CostBand` accepted half a lead-time band, which reads as a point estimate
+  to anything checking one end.
+
+- A duplicated `## Phases` heading in the roadmap.
 
 - The Sandia inverter model thresholded its night-tare condition on the
   voltage-corrected starting power `B` rather than on `Pso`. `B` goes negative

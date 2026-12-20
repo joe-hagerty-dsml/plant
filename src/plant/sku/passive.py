@@ -60,7 +60,8 @@ from datetime import date
 
 from plant.sku.records import (
     ConductorSKU,
-    Cost,
+    Confidence,
+    CostBand,
     Provenance,
     SKUClass,
     TransformerSKU,
@@ -125,13 +126,19 @@ def _xfmr(
         provenance=_XFMR_PROVENANCE,
         manufacturer="",
         model=key,
-        cost=Cost(
-            amount=usd_per_kva,
+        # A wider band than the switchgear: large-transformer pricing moved
+        # by more than half between 2021 and 2024 and lead times roughly
+        # tripled, so a 2024 midpoint carries more uncertainty than a
+        # conventional budgetary tolerance admits.
+        cost=CostBand.around(
+            usd_per_kva,
             basis="per_kva",
             year=2024,
-            scope="equipment",
-            lead_time_weeks=lead_weeks,
             source=_COST_SOURCE,
+            confidence=Confidence.BUDGETARY,
+            spread=0.35,
+            lead_time_weeks=lead_weeks,
+            lead_time_spread=0.35,
         ),
         kva=kva,
         kva_forced=kva_forced,
@@ -252,13 +259,16 @@ def _wire(
     usd_per_m = 0.055 * kcmil * metal_factor + 3.0
     return ConductorSKU(
         key=key,
-        cost=Cost(
-            amount=usd_per_m,
+        cost=CostBand.around(
+            usd_per_m,
             basis="per_m",
             year=2024,
-            scope="equipment",
-            lead_time_weeks=10.0,
             source=_COST_SOURCE,
+            confidence=Confidence.BUDGETARY,
+            # Cable price tracks the metal, which is a traded commodity, so
+            # the band is really the copper or aluminium forward curve.
+            spread=0.30,
+            lead_time_weeks=10.0,
         ),
         sku_class=SKUClass.CONDUCTOR,
         provenance=_WIRE_PROVENANCE,

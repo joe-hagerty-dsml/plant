@@ -90,11 +90,9 @@ What has to be modelled for each, and is not yet:
 
 ## Phases
 
-## Phases
-
 | phase | scope | state |
 |---|---|---|
-| 0 | SKU database + resolver | **done** |
+| 0 | SKU database + resolver + cost bands | **done** |
 | 1 | Conversion physics + pvlib cross-check | **done** |
 | 2 | Plant electrical network | **done** |
 | 3 | Resource + `hzrd` bridge: forcing, exposure, performance derates | **done** |
@@ -110,6 +108,31 @@ because every loss and every dollar downstream resolves to a part, and
 phase 2 could not start before the resolver returned real transformer
 impedances — and phase 2's own output then showed that those transformers,
 not the cable, are what the collection loss is mostly made of.
+
+### Phase 0 — the SKU database — **done**, and wider than specified
+
+The plan asked for CEC module and inverter ingestion plus a resolver. What
+got built covers six of SAM's fourteen libraries — adding 296 wind turbines,
+437 SRCC collectors and the physical trough collectors and receivers — for
+**24,796 parts across 19 classes**, with all fourteen libraries documented in
+`SAM_LIBRARIES` whether read or not.
+
+The part the plan did not anticipate: **none of those libraries carries a
+price.** Twenty-four thousand parts specified to four decimal places and not
+one dollar figure, because a module price is a contract term that moves 20% in
+a quarter. So the cost layer became two tiers rather than one — part-level
+bands for the things the interconnection bill has to price individually, and
+`plant.sku.benchmarks` with 26 technology-level bands from the NREL ATB, the
+NREL cost benchmarks, PNNL and Lazard for everything above the switchyard
+fence. Point estimates are not representable: `CostBand` is the primitive and
+`.mid` is derived from it. [`docs/cost-data.md`](cost-data.md) is the account.
+
+What that bought, beyond honesty: `benchmarks/duration_crossover.py` found
+that the flow-battery crossover against lithium **no longer exists at any
+duration** — the 8-to-10-hour figure was formed against 2018 lithium prices —
+and that compressed air's apparent win on capital at every duration above 8
+hours is erased by its 54% round-trip efficiency and conditional on salt-cavern
+geology besides. Neither finding is visible to a model carrying point prices.
 
 ### Phase 2 — the plant electrical network — **done**
 

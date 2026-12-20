@@ -84,7 +84,7 @@ economics. The rest is named, scoped and not written.
 
 | | |
 |---|---|
-| `plant.sku` | **built** — CEC ingestion with provenance and staleness; transformers, conductor, breakers, reclosers, fuses with two-curve fits, relays by element complement, instrument transformers, trackers, rotating machinery and electrochemical stacks; time-current curves and coordination; dated, sourced costs with lead times |
+| `plant.sku` | **built** — 24,796 parts across 19 classes. CEC ingestion with provenance and staleness; six of SAM's fourteen libraries read, all fourteen documented; transformers, conductor, breakers, reclosers, fuses with two-curve fits, relays by element complement, instrument transformers, trackers, rotating machinery, electrochemical stacks, wind turbines, solar thermal and trough collectors; time-current curves and coordination; two-tier price **bands** with confidence levels, lead times and an index-only escalation |
 | `plant.convert` | **built** — CEC single-diode model, Sandia and Faiman cell temperature, incidence angle modifier, Sandia inverter model with the MPPT window enforced |
 | `plant.electrical` | **built** — topology, string sizing with margins, the array solved as one circuit, backward-forward power flow on the collection system, and a loss waterfall that closes exactly |
 | `plant.tech` | **built** — the technology layer: generators, stores and fuel converters, with the state-dependent physics that distinguishes them |
@@ -378,8 +378,17 @@ is what binds.
 ### The SKU database
 
 The stated differentiator, and the reason losses and clearing times come from
-parts rather than percentages. 68 shipped records across twelve classes,
-plus 21,640 CEC modules and 2,343 inverters fetched on demand.
+parts rather than percentages. **24,796 parts across 19 classes** when every
+library is loaded: 68 shipped records, plus 21,640 CEC modules, 2,343 CEC
+inverters, 287 wind turbines, 438 SRCC-certified solar thermal collectors, 12
+trough collectors and 8 trough receivers fetched on demand.
+
+That is six of the fourteen libraries SAM ships. `SAM_LIBRARIES` carries all
+fourteen as data, with a row count and, for each one not read, the reason —
+so coverage is a table a reader can check rather than something to infer from
+which functions exist. The manifest is verified against SAM's repository
+rather than recalled; an earlier version of it carried a padding entry to
+reach fourteen, which is exactly what a coverage manifest exists to catch.
 
 | class | records | what the interesting parameter is |
 |---|---:|---|
@@ -393,6 +402,25 @@ plus 21,640 CEC modules and 2,343 inverters fetched on demand.
 | tracker | 4 | rotation limit, GCR range, stow wind, slope tolerance |
 | turbine / pump / compressor | 7 | the efficiency curve, the inertia constant, and `X"d` |
 | electrolyzer / fuel cell | 5 | specific energy, degradation per hour, turndown and ramp |
+| wind turbine | 287 | the measured power curve, and what it says about cut-in |
+| solar collector | 438 | the η₀ / a₁ / a₂ curve, and the stagnation it implies |
+| trough collector / receiver | 20 | aperture, optical efficiency, IAM fit, ε at 400 °C |
+
+**The wind library is where reading real data pays.** `cut_in_ms` is read off
+the curve rather than stored, and its first definition — the lowest speed with
+non-zero power — was wrong for exactly one machine: the Evance R-9000
+publishes 9 W at 0.59 m/s and 5 W at 1.0, then zero at 1.53, 2.03 and 2.5,
+then a real start at 3.0, so a 5.5 m rotor was credited with a 0.59 m/s
+cut-in. The fix is the start of the run that reaches rated without returning
+to zero. What it deliberately does **not** do is threshold on a fraction of
+rated: Enercon publishes 2 kW at 2 m/s for the 2.3 MW E70, which is 0.09% of
+rated and is a specification the company advertises. A 1%-of-rated threshold
+would have overridden the manufacturer on 43 of 287 turbines. Returning to
+zero is the signature of noise; being small is not.
+
+The same reading corrected a docstring: a glazed flat plate stagnates 150–200
+K above ambient, not the 60–80 K it claimed, which is a flat plate's
+*operating* difference.
 
 **Protection is where "from parts" becomes something stronger.** A relay is
 not a number, it is a curve, and whether a plant coordinates is a property of
@@ -410,14 +438,76 @@ coordinate; does the relay even have the elements being requested
 (`relay.missing(32, 67)` → `(32, 67)`); and is the metering to settlement
 standard.
 
+### Prices: the band is the primitive
+
+**No SKU-level price database for power plant equipment exists.** SAM's
+fourteen libraries specify 24,000 parts to four decimal places and carry not
+one dollar figure. That is not an oversight — a module price is a contract
+term that moves 20% in a quarter — and SAM's own cost inputs are entered by
+the user at system level in $/W.
+
+So `plant` carries prices as **`CostBand`, not a number**, at two tiers that
+are kept apart on purpose. [`docs/cost-data.md`](docs/cost-data.md) is the
+full account.
+
+**Tier 1, part-level.** The few dozen representative transformers, conductors
+and switchgear, each with a low/mid/high band at ±25% to ±35% and a
+`Confidence` level. These exist because the interconnection bill has to price
+*specific parts* — "ring bus or single breaker" is a two-breaker question
+worth several million dollars that no $/kW figure can answer. A test sweeps
+the shipped tables and fails if anything claims a vendor quote it does not
+have.
+
+**Tier 2, technology-level.** `plant.sku.benchmarks`: 26 technologies with
+overnight capital, fixed O&M, and for storage a split between $/kW and
+$/kWh — the only split that survives a change of duration, since a $/kW-only
+table makes 100-hour storage look absurd and a $/kWh-only table makes a
+flywheel look free. Sourced to the NREL ATB, the NREL cost benchmarks, PNNL's
+storage assessment and Lazard.
+
+Confidence is honest and mostly low. Utility PV and four-hour lithium are
+`BENCHMARK` at ±26–30%; iron-air, gravity storage and floating offshore are
+`INDICATIVE` at ±50% or worse, because those figures are vendor targets rather
+than delivered costs and a ±15% band around a target is a fiction dressed as
+an estimate.
+
+Every tier-2 band **excludes interconnection**, stated on the module and
+tested, because double-counting it is a common and expensive mistake.
+`total_plant_capex` does the one sum that matters. The share is why the
+bottom-up tier exists at all: a $12M interconnection is 9% of a 100 MW plant
+and over 50% of a 10 MW one.
+
+**What the bands changed.** `benchmarks/duration_crossover.py` asks where each
+storage technology wins, and two findings came straight out of carrying ranges
+instead of points:
+
+- *The flow battery crossover is gone.* The received wisdom — vanadium flow
+  beats lithium past 8–10 hours because its energy cost is lower — was formed
+  against 2018 lithium prices. Lithium's energy cost has since fallen below
+  vanadium's, and on these bands flow never crosses lithium at any duration.
+  A test pins it so the note and the numbers cannot drift apart.
+- *A capital ranking is not a ranking.* Compressed air is cheapest per kW at
+  every duration from 8 hours up, and its 54% round-trip efficiency costs
+  $1,084/kW in charging energy over 20 years against a $650/kW capital
+  advantage. Its low energy band is also a solution-mined salt cavern, which
+  is a site cost rather than a technology cost. Both caveats print beside the
+  table, not in a footnote.
+
+Two "how wide" figures exist and are easy to confuse: `half_width` is the
+±35% a source quotes, `spread` is `high/low − 1`, which for the same band is
+108%. Reports print `half_width` — an earlier version printed `spread` under a
+± label and claimed a ±35% transformer price was ±108%.
+
 **Cost is treated as the decaying data it is.** Equipment parameters are
 stable and prices are not — large-transformer lead times roughly tripled
-between 2021 and 2024 while prices rose by more than half. So every `Cost`
+between 2021 and 2024 while prices rose by more than half. So every `CostBand`
 carries its year, source, scope (equipment or installed — mixing them is how
-an estimate comes out 40% low) and lead time, and `escalate()` refuses to move
-across years without being handed the index. Lead time sits beside the price
-because for a 245 kV breaker at 78 weeks it is the lead time, not the price,
-that decides the schedule.
+an estimate comes out 40% low) and a lead-time band, and `escalate()` refuses
+to move across years without being handed the index. Escalating a `QUOTED`
+band downgrades it, because a quote is precise by virtue of being dated and
+pushing it through an index takes the date away. Lead time sits beside the
+price because for a 245 kV breaker at 78 weeks it is the lead time, not the
+price, that decides the schedule.
 
 ### What the hazard channel is worth
 
@@ -529,7 +619,8 @@ noted rather than quietly left as two implementations of one model.
 
 ```
 src/plant/
-  sku/          records and costs, CEC ingestion, standards tables, switching,
+  sku/          records and cost bands, CEC ingestion, SAM's other libraries,
+                technology-level benchmarks, standards tables, switching,
                 protection curves, machinery, the resolver
   convert/      single-diode, thermal, IAM, inverter
   electrical/   topology, sizing, DC circuit, power flow, waterfall, simulate
@@ -541,7 +632,8 @@ src/plant/
   econ/         not written - phase 6
   risk/         not written - phase 7
 benchmarks/     pvlib cross-check, collection-loss gate, hazard channel,
-                storage comparison, interconnection, clear-sky year
+                storage comparison, interconnection, clear-sky year,
+                storage duration crossover
 docs/           ROADMAP.md and one document per validated claim
 tests/
 ```

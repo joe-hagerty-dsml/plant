@@ -65,7 +65,7 @@ from enum import StrEnum
 
 from plant.electrical.sizing import Check
 from plant.interconnect.fault import PointOfInterconnection
-from plant.sku.records import SKU, SKUClass
+from plant.sku.records import SKU, Confidence, SKUClass
 from plant.sku.resolve import AtLeast, Between, Catalog, Min, NoMatch
 
 __all__ = [
@@ -173,13 +173,19 @@ class Requirement:
 
 @dataclass(frozen=True)
 class LineItem:
-    """A resolved requirement: the part, the count, the money and the time."""
+    """A resolved requirement: the part, the count, the money and the time.
+
+    ``unit_cost_usd`` is the band evaluated at the bill's chosen position;
+    ``band`` is the band itself, so a reader can see how wide the number is
+    rather than only what it came out as.
+    """
 
     requirement: Requirement
     sku: SKU | None
     unit_cost_usd: float
     lead_time_weeks: float
     note: str = ""
+    band: object | None = None
 
     @property
     def total_cost_usd(self) -> float:
@@ -206,9 +212,69 @@ class BillOfMaterials:
     voltage_kv: float
     plant_mw: float
 
+    cost_position: float = 0.5
+
     @property
     def total_cost_usd(self) -> float:
         return sum(item.total_cost_usd for item in self.items)
+
+    def total_at(self, position: float) -> float:
+        """The whole bill re-evaluated at one position across every band.
+
+        The right way to build a pessimistic case: move every part together
+        rather than taking the high end of whichever item somebody happens
+        to be worried about. Items with no band move with their fallback,
+        which does not move at all — so a bill with many placeholders has a
+        narrower apparent range than it deserves, and
+        :attr:`unpriced_items` is what says so.
+        """
+        total = 0.0
+        for item in self.items:
+            if item.band is None:
+                total += item.total_cost_usd
+                continue
+            unit = item.band.at(position)
+            # Reapply the per-unit scaling the resolver did.
+            if item.unit_cost_usd and item.band.mid:
+                unit *= item.unit_cost_usd / item.band.at(self.cost_position)
+            total += unit * item.requirement.quantity
+        return total
+
+    @property
+    def confidence(self) -> Confidence:
+        """The weakest confidence among the priced items.
+
+        One indicative line makes the whole total indicative. Averaging would
+        let nine quoted items launder one guess, which is exactly how a
+        capital estimate acquires a precision none of its inputs had. Returns
+        the weakest level, or ``INDICATIVE`` if nothing is priced from a part
+        at all.
+        """
+        order = list(Confidence)
+        worst = Confidence.INDICATIVE
+        for item in self.items:
+            if item.band is None:
+                continue
+            if order.index(item.band.confidence) > order.index(worst):
+                worst = item.band.confidence
+        return worst
+
+    @property
+    def cost_range_usd(self) -> tuple[float, float]:
+        """Low and high totals, with every band moved together."""
+        return self.total_at(0.0), self.total_at(1.0)
+
+    @property
+    def cost_half_width(self) -> float:
+        """The plus-or-minus figure for the bill as a whole.
+
+        A capital estimate assembled from parts each carrying a +/-25% band
+        does not become precise by being summed, and this is the number that
+        says so.
+        """
+        low, high = self.cost_range_usd
+        mid = self.total_cost_usd
+        return (high - low) / (2.0 * mid) if mid > 0 else float("inf")
 
     @property
     def cost_per_kw(self) -> float:
@@ -277,9 +343,14 @@ class BillOfMaterials:
             )
             lines.append(f"    driver: {item.requirement.driver}")
         lines.append("")
+        low, high = self.cost_range_usd
         lines.append(
             f"  total ${self.total_cost_usd:,.0f} "
             f"(${self.cost_per_kw:,.0f}/kW of plant)"
+        )
+        lines.append(
+            f"  across the cost bands: ${low:,.0f} to ${high:,.0f} "
+            f"(+/-{100 * self.cost_half_width:.0f}%)"
         )
         longest = self.longest_lead
         if longest is not None:
@@ -635,6 +706,7 @@ def resolve_bill(
     *,
     plant_mw: float,
     voltage_kv: float,
+    cost_position: float = 0.5,
 ) -> BillOfMaterials:
     """Resolve requirements against the catalog into a priced bill.
 
@@ -642,6 +714,11 @@ def resolve_bill(
     with its fallback price and a note saying why, rather than dropped.
     Dropping it is how a bill of materials comes out confident and low, and
     the note is what tells a reader which lines to distrust.
+
+    ``cost_position`` picks where in each part's cost band to evaluate: 0 is
+    every low end, 0.5 every midpoint, 1 every high end. It applies to the
+    whole bill at once, because a pessimistic case built by moving one item
+    is not a pessimistic case.
     """
     items: list[LineItem] = []
     for requirement in reqs:
@@ -665,13 +742,13 @@ def resolve_bill(
             # has one, and the plant's only where it does not. Using the
             # plant rating for a transformer priced per kVA would price a
             # 50 MVA unit as if it were the whole plant.
-            unit = sku.cost.amount
+            unit = sku.cost.at(cost_position)
             if sku.cost.basis == "per_kva":
                 unit *= getattr(sku, "kva", None) or (plant_mw * 1000.0 / 0.95)
             elif sku.cost.basis == "per_kw":
                 rating_w = getattr(sku, "rated_power_w", None)
                 unit *= (rating_w / 1000.0) if rating_w else (plant_mw * 1000.0)
-            lead = sku.cost.lead_time_weeks or 0.0
+            lead = sku.cost.lead_time_weeks_high or sku.cost.lead_time_weeks or 0.0
         else:
             unit = requirement.fallback_cost_usd
             lead = requirement.fallback_lead_weeks
@@ -685,9 +762,14 @@ def resolve_bill(
                 unit_cost_usd=unit,
                 lead_time_weeks=lead,
                 note=note,
+                band=sku.cost if sku is not None else None,
             )
         )
 
     return BillOfMaterials(
-        path=path, items=tuple(items), voltage_kv=voltage_kv, plant_mw=plant_mw
+        path=path,
+        items=tuple(items),
+        voltage_kv=voltage_kv,
+        plant_mw=plant_mw,
+        cost_position=cost_position,
     )
