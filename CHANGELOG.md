@@ -28,6 +28,23 @@ All notable changes to `plant` are recorded here, following
 
 ### Added
 
+- **`plant.econ`: phase 6.** `finance` (discounting that refuses a nominal/real
+  mix, LCOE whose denominator is discounted and which is verified by pricing a
+  plant at its own LCOE and asserting NPV zero, MACRS with the §50(c)(3) basis
+  reduction and no way to skip it, the ITC/PTC crossover and how it moves with
+  the discount rate, a tax equity sketch that returns its own caveat as a
+  dictionary key); `markets` (four structures, six capacity markets with their
+  own units kept on the record, and capacity accreditation curves — the largest
+  error available in renewable revenue modelling is multiplying nameplate by a
+  capacity price, worth 5.7× at 30% solar penetration); `dispatch` (captured
+  price, cannibalization curves, and storage arbitrage as a linear program
+  labelled an upper bound, with the round-trip spread hurdle exposed separately
+  because the LP's answer does not explain itself).
+
+- `benchmarks/market_structure.py` and `docs/economics.md`. The same plant is
+  worth 1.33× more in NYISO than ERCOT for identical megawatt-hours, which is
+  wider than any physical modelling term in this package.
+
 - **`plant.interconnect.coordination`: what the plant does to protection that
   was already there.** The screens ask about the plant; nothing asked what the
   plant does to the feeder's existing protection. Infeed desensitization
@@ -166,6 +183,18 @@ All notable changes to `plant` are recorded here, following
   deferred inside the completed phases.
 
 ### Fixed
+
+- **The arbitrage LP sold its opening inventory.** With no terminal
+  state-of-charge condition the optimizer discharges the opening charge and
+  books it as revenue it never paid for — $742 on a 10 MW / 40 MWh unit against
+  a *flat* price series, where arbitrage must earn exactly nothing. Dispatch is
+  now cycle-neutral by default and a test asserts the flat case earns zero.
+
+- **The arbitrage LP was formulated as a dense triangular matrix** and was
+  killed by the kernel on a one-year run: 17,520 by 17,520 is 2.5 GB. State of
+  charge is now an explicit variable with a banded equality constraint, four
+  non-zeros per row, and a year solves in 0.2 s. The formulations are
+  mathematically identical.
 
 - **`screen_fuse_saving` blamed the plant for a pre-existing condition.** Every
   fuse-saving scheme has a crossover current above which the fuse is faster

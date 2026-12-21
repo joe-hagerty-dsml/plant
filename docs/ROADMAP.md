@@ -98,7 +98,7 @@ What has to be modelled for each, and is not yet:
 | 3 | Resource + `hzrd` bridge: forcing, exposure, performance derates | **done** |
 | 4 | OpenDSS + QSTS | not started |
 | 5 | Interconnection: screens, implied equipment, market economics | **partly done** |
-| 6 | Economics | not started |
+| 6 | Economics | **done** |
 | 7 | `rsk` coupling | not started |
 | 8 | The Panel | not started |
 | T | Technology layer: generators, stores, fuel converters | **partly done** |
@@ -469,7 +469,7 @@ connection that is not subject to those screens at all.
   property of the system rather than of the plant, and no amount of plant
   data predicts them.
 
-### Phase 6 — economics
+### Phase 6 — economics — **done**
 
 MACRS 5-year plus bonus; ITC/PTC with the IRA adders — domestic content,
 energy community, prevailing wage and apprenticeship — as **toggles with

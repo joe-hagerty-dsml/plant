@@ -92,7 +92,8 @@ economics. The rest is named, scoped and not written.
 | `plant.resource` | **built** — solar position, clear-sky, decomposition, three transposition models, single-axis tracking with backtracking; terrain downscaling from `hzrd` still to come |
 | `plant.dss` | OpenDSS export and QSTS — not written |
 | `plant.interconnect` | **built** — fault contribution by technology, eight screens each with its margin, and the equipment the requirements imply across direct, distribution and transmission connection; market economics not yet |
-| `plant.econ`, `plant.risk` | capital stack, IRA adders, DSCR sizing, `rsk` coupling — not written |
+| `plant.econ` | **built** — discounting with a refused nominal/real mix, LCOE whose denominator is discounted, MACRS with the ITC basis reduction, the ITC/PTC crossover, four market structures, **capacity accreditation**, captured price and cannibalization, and storage arbitrage as a linear program labelled an upper bound |
+| `plant.risk` | `rsk` coupling, compound-Poisson loss stack — not written |
 
 The unwritten modules exist as importable docstrings stating what belongs in
 them. That is a statement of intent, not of progress.
@@ -567,6 +568,73 @@ Nothing here returns a verdict. "Miscoordinated from 4,524 A to 20,000 A" is
 actionable; "fails" is not. Full account in
 [`docs/protection-coordination.md`](docs/protection-coordination.md).
 
+### Economics: four conventions that decide the answer
+
+The arithmetic in phase 6 is a spreadsheet's worth. The errors are not in the
+arithmetic — they are in the conventions, and each of these produces a
+**plausible number**, which is why each is refused or reported rather than left
+to the caller.
+
+1. **Discounting the costs and not the energy.** LCOE is discounted cost over
+   *discounted* energy. For the reference 100 MW plant the correct figure is
+   **$63.52/MWh** and the undiscounted-denominator version is $29.75 — a 53%
+   error. A test prices the plant at its own LCOE and asserts the resulting NPV
+   is zero, which is what catches a discount factor applied to one side only.
+2. **Mixing nominal and real.** A 2-to-3-point rate error compounded over
+   twenty years is 30-50% on the answer. Every discounting function takes a
+   `Basis` and refuses to mix them. The relation is Fisher's, not addition.
+3. **The ITC reduces the depreciable basis** by half, under §50(c)(3) — about
+   3% of capital at a 21% rate, with both halves individually correct. There is
+   no argument to skip it, and a test asserts the signature contains no such
+   parameter.
+4. **ITC and PTC are mutually exclusive and the winner flips.** At 22.6%
+   capacity factor and 6% real the ITC wins by $2.2M, with the crossover at
+   23.8% CF. A test checks that a *higher* discount rate raises that crossover,
+   which confirms the ten-year PTC stream is discounted rather than summed.
+
+**Capacity accreditation is where the money is.** A capacity market pays for
+effective load carrying capability, not nameplate. 100 MW of tracking PV
+against PJM's historical range:
+
+| penetration | credit | accredited | naive overstates by |
+|---:|---:|---:|---:|
+| 0% | 65% | 65.0 MW | 1.5× |
+| 15% | 26% | 26.2 MW | 3.8× |
+| 30% | 17% | 17.5 MW | **5.7×** |
+
+The decline is structural, not regulatory: the first solar plant on a
+summer-peaking system shifts the net peak later, the hundredth has pushed it
+past sunset. And **the two errors compound**, because capacity credit and value
+factor are two measures of one saturation — a resource saturating the hours it
+is good at. A revenue model applying one and not the other is inconsistent
+rather than merely incomplete. (One pleasant consequence: tracking earns about
+five points more capacity credit than fixed tilt, one of the few cases where a
+plant design choice changes a capacity payment.)
+
+**The same plant is worth 1.33× more in NYISO than in ERCOT** for identical
+megawatt-hours — wider than any physical term in this package, where the
+collection loss is 2.4% and soiling 5%. ERCOT's zero capacity payment is the
+design rather than an omission: adequacy is priced into energy through the
+operating reserve demand curve up to a $5,000/MWh cap, arrives in a few hundred
+hours, and is invisible in an average price.
+
+**A $20M network upgrade costs $20M in every structure. What changes is who
+bears it** — and a fully credited upgrade still costs the generator $3.2M in
+present value, because the credit is repaid over five years without interest.
+`net_cost_usd` is deliberately the less prominent property.
+
+**Storage arbitrage is a linear program with perfect foresight, labelled an
+upper bound everywhere.** Round-trip efficiency enters twice: as energy lost,
+and as a spread hurdle — $4.88/MWh for lithium at a $30/MWh buy price and
+$25.56/MWh for diabatic compressed air, which in most markets eliminates most
+hours. Two implementation notes earned their place: the dense cumulative-sum LP
+formulation is a 17,520² matrix that the kernel killed on a one-year run (the
+banded form solves it in 0.2 s), and without a cycle-neutral terminal condition
+the optimizer sells its opening inventory and books $742 of revenue on a *flat*
+price series. Both are now tested.
+
+Full account in [`docs/economics.md`](docs/economics.md).
+
 ### What the hazard channel is worth
 
 Phase 3 wires `hzrd`'s daily weather record into the energy model as
@@ -688,11 +756,13 @@ src/plant/
   dss/          not written - phase 4
   interconnect/ fault contribution, screens with margins, protection
                 coordination and infeed, implied equipment
-  econ/         not written - phase 6
+  econ/         discounting and LCOE, market structures and accreditation,
+                captured price and storage arbitrage
   risk/         not written - phase 7
 benchmarks/     pvlib cross-check, collection-loss gate, hazard channel,
                 storage comparison, interconnection, clear-sky year,
-                storage duration crossover, protection coordination
+                storage duration crossover, protection coordination,
+                market structure
 docs/           ROADMAP.md and one document per validated claim
 tests/
 ```
