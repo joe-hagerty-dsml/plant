@@ -37,11 +37,11 @@ plants are more than one at once.
 | flywheel | **done** | flat efficiency, 18%/day standing loss |
 | gravity | **done** | the control case |
 | thermal store | **done** | contains a Rankine efficiency, flagged |
-| solar thermal: trough, tower, linear Fresnel, dish | not started | the receiver, the field, the power block |
-| hydrogen: electrolyzer, fuel cell, turbine, cogeneration | not started | including duty classes — peaker, baseload, cogen |
-| wind | not started | `firm` has the generation quantiles already |
-| PV arrangements: single-axis, dual-axis, bifacial, floating, agrivoltaic | not started | needs the transposition model from the rest of phase 3 |
-| geothermal, biomass, marine | not started | named so the omission is explicit |
+| solar thermal: trough, tower, linear Fresnel, dish | **parts and prices only** | 438 SRCC collectors, 12 trough collectors and 8 receivers ingested with their efficiency and IAM fits, plus two CSP cost bands. The receiver, the field and the power block are not modelled. |
+| hydrogen: electrolyzer, fuel cell, turbine, cogeneration | **parts and prices only** | three electrolyzers and two fuel cells as SKUs, and five cost bands including peaker and baseload duty. No dispatch model. |
+| wind | **parts and prices only** | 287 turbines with measured power curves, `power_at()` interpolation and cut-in read off the curve; three cost bands. No wake model and no plant model — `firm` has the generation quantiles already. |
+| PV arrangements: single-axis, dual-axis, bifacial, floating, agrivoltaic | **single-axis done** | `plant.resource.tracking` does single-axis with backtracking and cross-axis tilt, exact against pvlib over 48 configurations. Dual-axis, bifacial, floating and agrivoltaic are not started. |
+| geothermal, biomass, marine | not started | named so the omission is explicit. SAM's wave and tidal libraries are a power *matrix* rather than a power curve, which is a different shape and is documented in `SAM_LIBRARIES` rather than silently skipped. |
 
 ## Interconnection — the part the whole thing is for
 
@@ -100,7 +100,7 @@ What has to be modelled for each, and is not yet:
 | 5 | Interconnection: screens, implied equipment, market economics | **partly done** |
 | 6 | Economics | **done** |
 | 7 | `rsk` coupling | **done** |
-| 8 | The Panel | not started |
+| 8 | The Panel | **done** |
 | T | Technology layer: generators, stores, fuel converters | **partly done** |
 
 The ordering is a dependency chain, not a preference. Phase 0 came first
@@ -490,7 +490,7 @@ model — MWh not generated × price from `mkt`. `rsk` does the rest of the
 chain: hazard index → fragility → Poisson frequency → compound-Poisson
 severity → TVaR → Euler allocation.
 
-### Phase 8 — the Panel
+### Phase 8 — the Panel — **done**
 
 A `plat.Panel`, the same host the CAISO dispatch explorer uses. Sliders for
 GCR, DC/AC ratio, tracker versus fixed, transformer kVA, conductor size and
@@ -511,17 +511,19 @@ derate.
 Named here rather than left implicit, because an omission nobody wrote down
 reads later as an oversight.
 
-- **Tracker geometry and backtracking.** `SKUClass.TRACKER` exists and has no
-  records. Single-axis rotation, backtracking, cross-axis tilt and slope
-  belong with the transposition model in phase 3. The reference plant is
-  fixed-tilt for that reason.
-- **Transposition and solar position.** `plant.convert` takes plane-of-array
-  irradiance and cell temperature as given. Getting POA from GHI/DNI/DHI is
-  phase 3 work and is where `hzrd`'s forcing arrives.
-  `benchmarks/synthetic_year.py` has a clear-sky chain — Cooper, Haurwitz,
-  Erbs, isotropic transposition — so the phase 2 validation run has a
-  resource, and it lives in `benchmarks/` precisely so it is not mistaken for
-  that work.
+- ~~**Tracker geometry and backtracking.**~~ **Done in phase 3.**
+  `plant.resource.tracking` implements single-axis rotation, backtracking and
+  cross-axis tilt, checked exactly against pvlib over 48 configurations —
+  which is where the backtracking sign error surfaced. `SKUClass.TRACKER`
+  carries four records with rotation limits, GCR range, stow wind and slope
+  tolerance. The reference plant is still fixed-tilt, which is now a choice
+  rather than a limitation.
+- ~~**Transposition and solar position.**~~ **Done in phase 3.**
+  `plant.resource` has Michalsky solar position, Ineichen clear sky, Erbs and
+  DISC decomposition, and isotropic, Hay-Davies and Perez transposition.
+  `plant.convert` still *accepts* plane-of-array irradiance directly, which is
+  deliberate: it keeps the conversion physics testable without a resource
+  chain attached to it.
 - **The NOCT cell temperature model.** The CEC `T_NOCT` column is carried on
   every `ModuleSKU` and nothing uses it. SAM's NOCT model needs an iterative
   solve coupled to module efficiency, and approximating it would be worse

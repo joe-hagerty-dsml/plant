@@ -28,6 +28,23 @@ All notable changes to `plant` are recorded here, following
 
 ### Added
 
+- **Phase 8, the Panel.** Two `plat.Panel` explorers, living in the site repo
+  where the suite's panels live. The coordination explorer runs an
+  interconnection protection study; the energy explorer re-runs 8,760 hours in
+  the browser and reports **twelve loss terms by cause**, which is the only way
+  transformer no-load loss is visible at all — a derate is a percentage, and at
+  night the quantity it would multiply is zero.
+
+  The roadmap asked for the browser model to be validated against the Python,
+  one-sided and stated. It is both: never high, 0.03% low across five designs
+  and twelve terms, with transformer no-load exact. It was not one-sided to
+  begin with — the first version came out 0.23% **high**, and the fix was three
+  accounting bugs the panel's own closure residual found: night tare counted as
+  a loss but never drawn from the interconnection point (111 MWh), DC below the
+  inverter's starting power never accounted because the tare branch
+  short-circuited it (1.6 MWh), and night-time import clamped at zero so the
+  plant paid its no-load loss from nowhere (45 kWh).
+
 - **`plant.dss`: phase 4.** Export a plant to an OpenDSS circuit and solve it
   unbalanced, via `dss-python`. The justification is one number: the residual
   current the package's own balanced sweep reports as zero *by construction* is
