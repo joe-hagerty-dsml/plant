@@ -99,7 +99,7 @@ What has to be modelled for each, and is not yet:
 | 4 | OpenDSS + QSTS | not started |
 | 5 | Interconnection: screens, implied equipment, market economics | **partly done** |
 | 6 | Economics | **done** |
-| 7 | `rsk` coupling | not started |
+| 7 | `rsk` coupling | **done** |
 | 8 | The Panel | not started |
 | T | Technology layer: generators, stores, fuel converters | **partly done** |
 
@@ -483,7 +483,7 @@ work pays: the sizing is read off a distribution.
 Revenue from `arb` + `mkt` + `nodal`: real nodal prices with a real dispatch,
 scored against a perfect-foresight denominator.
 
-### Phase 7 — `rsk` coupling
+### Phase 7 — `rsk` coupling — **done**
 
 `plant` supplies the fragility curves per equipment class and the consequence
 model — MWh not generated × price from `mkt`. `rsk` does the rest of the

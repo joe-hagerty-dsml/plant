@@ -93,7 +93,7 @@ economics. The rest is named, scoped and not written.
 | `plant.dss` | OpenDSS export and QSTS — not written |
 | `plant.interconnect` | **built** — fault contribution by technology, eight screens each with its margin, and the equipment the requirements imply across direct, distribution and transmission connection; market economics not yet |
 | `plant.econ` | **built** — discounting with a refused nominal/real mix, LCOE whose denominator is discounted, MACRS with the ITC basis reduction, the ITC/PTC crossover, four market structures, **capacity accreditation**, captured price and cannibalization, and storage arbitrage as a linear program labelled an upper bound |
-| `plant.risk` | `rsk` coupling, compound-Poisson loss stack — not written |
+| `plant.risk` | **built** — outage duration from SKU lead times, the spare decision, compound-Poisson aggregation with rank-defined tail measures, and the `rsk` portfolio contract |
 
 The unwritten modules exist as importable docstrings stating what belongs in
 them. That is a statement of intent, not of progress.
@@ -635,6 +635,63 @@ price series. Both are now tested.
 
 Full account in [`docs/economics.md`](docs/economics.md).
 
+### Outage duration is a procurement fact
+
+The phase 7 finding is one sentence: **a 100 MVA step-up transformer costs
+$1.9M and has a 78–162 week lead time.** A plant that loses one without a spare
+is out for 88 weeks at the midpoint, which on the reference plant is
+**$12.8M of lost revenue against $1.9M of equipment — 6.8×**.
+
+Nobody models this, and the reason is structural rather than negligent: the
+lead time lives in a procurement system, the generation profile in a
+performance model, and the price in a market model. Three departments. This
+package has all three, which is the only reason it can say so.
+
+| strategy | weeks down | lost revenue |
+|---|---:|---:|
+| field repair | 4 | $584,004 |
+| replace from spare | 4 | $584,004 |
+| mobile substitute | 3 | $438,003 |
+| **replace from market** | **88** | **$12,848,092** |
+
+The mobile-substitute row is a trap: mobile substations are real at
+distribution voltages and essentially unavailable above 138 kV — exactly where
+the lead times are worst. The mitigation exists where the exposure does not.
+
+**Is a $1.9M spare worth it? On expected value, no** — it breaks even at a
+1.21%/yr failure rate and a GSU fails at 0.2–1%. That is the opposite of this
+module's first guess and is recorded as such. **And utilities hold one anyway,
+correctly**: a single loss is 1.5× a year's revenue, which is a financing event
+rather than a cost event. It breaches DSCR and can cost the equity the project
+whatever the insurance recovery eventually does. Averaging a project-ending
+loss against twenty-five years of not having it answers a different question
+from the one the lender is asking — so `breakeven_failure_rate` is the property
+to read and `worth_it` is not a verdict.
+
+**The bad year, not the average year.** 96% of simulated years have no loss at
+all, so the $114k average annual loss describes almost no actual year while the
+1-in-100 TVaR is $9.3M. And the tail concentrates harder than the average does:
+the transformer is 65% of average annual loss and **75% of the 1-in-100 tail** —
+tail risk lands on the lead-time-driven asset, which is the one a
+replacement-cost schedule makes look cheapest.
+
+Two bugs worth recording. The tail measure was defined by *threshold* and
+collapsed: with 96% of years at zero, a 1-in-10 VaR of zero selects every year
+and TVaR becomes the average. It is now defined by **rank**, and the bug
+surfaced in a clustering sweep where the 1-in-100 TVaR came back at 2% of its
+independent value instead of above it. Separately, the Poisson severity scatter
+used `np.add.reduceat` over cumulative edges, which indexes past the sample
+array whenever the final years draw zero events — almost always, at a 0.4%/yr
+frequency.
+
+Independence is assumed, is wrong, and the output says so. Reclumping events
+two-to-one raises the 1-in-100 TVaR by 8% at an unchanged mean, and that is a
+*floor* rather than an estimate: clumping one exposure is the weak half of the
+problem, and one hailstorm taking modules, trackers and enclosures at once is
+the strong half. Episode resampling is `rsk`'s job, handed off as a data
+contract for the same reason the `hzrd` bridge is. Full account in
+[`docs/downtime-and-risk.md`](docs/downtime-and-risk.md).
+
 ### What the hazard channel is worth
 
 Phase 3 wires `hzrd`'s daily weather record into the energy model as
@@ -758,11 +815,11 @@ src/plant/
                 coordination and infeed, implied equipment
   econ/         discounting and LCOE, market structures and accreditation,
                 captured price and storage arbitrage
-  risk/         not written - phase 7
+  risk/         outage duration from lead times, loss aggregation and tails
 benchmarks/     pvlib cross-check, collection-loss gate, hazard channel,
                 storage comparison, interconnection, clear-sky year,
                 storage duration crossover, protection coordination,
-                market structure
+                market structure, downtime and loss
 docs/           ROADMAP.md and one document per validated claim
 tests/
 ```

@@ -28,6 +28,18 @@ All notable changes to `plant` are recorded here, following
 
 ### Added
 
+- **`plant.risk`: phase 7.** `downtime` resolves outage duration from the SKU
+  lead-time bands rather than from a repair estimate — a 100 MVA step-up
+  transformer is $1.9M with a 78-162 week lead time, so losing one is $12.8M of
+  lost revenue against $1.9M of equipment. `aggregate` turns the hazard layer's
+  frequency/severity records into a distribution of annual loss with
+  rank-defined tail measures, Euler-style tail contributions, and a
+  `to_rsk_portfolio` data contract carrying its own cross-check and the sample
+  count behind it.
+
+- `benchmarks/downtime.py` and `docs/downtime-and-risk.md`. The spare question
+  resolves against expected value and for tail risk, and the module says both.
+
 - **`plant.econ`: phase 6.** `finance` (discounting that refuses a nominal/real
   mix, LCOE whose denominator is discounted and which is verified by pricing a
   plant at its own LCOE and asserting NPV zero, MACRS with the §50(c)(3) basis
@@ -183,6 +195,24 @@ All notable changes to `plant` are recorded here, following
   deferred inside the completed phases.
 
 ### Fixed
+
+- **The tail measure was defined by threshold and collapsed.** `TVaR` as "the
+  average of losses at or above `VaR`" degenerates when the quantile lands in a
+  point mass, and for a plant portfolio it always does: 96% of simulated years
+  have no loss, so a 1-in-10 `VaR` of zero selects every year and the tail
+  measure becomes the average annual loss. Now defined by rank. Surfaced in a
+  clustering sweep where the 1-in-100 TVaR came back at 2% of its independent
+  value instead of above it.
+
+- **The Poisson severity scatter read past the end of its array.**
+  `np.add.reduceat` over cumulative count edges indexes past the samples
+  whenever the final simulated years draw zero events, which at a 0.4%/yr
+  frequency is almost always. Replaced with `np.bincount` over repeated year
+  indices.
+
+- `to_rsk_portfolio` simulated its own cross-check at 20,000 years, where the
+  1-in-100 TVaR came out 9% above the 200,000-year value — more than the
+  difference the check exists to detect.
 
 - **The arbitrage LP sold its opening inventory.** With no terminal
   state-of-charge condition the optimizer discharges the opening charge and
