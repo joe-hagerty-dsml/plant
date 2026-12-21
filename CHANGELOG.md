@@ -28,6 +28,18 @@ All notable changes to `plant` are recorded here, following
 
 ### Added
 
+- **`plant.dss`: phase 4.** Export a plant to an OpenDSS circuit and solve it
+  unbalanced, via `dss-python`. The justification is one number: the residual
+  current the package's own balanced sweep reports as zero *by construction* is
+  31.9 A on the reference plant with one phase carrying a 600 kW lateral, and
+  64.1 A at 1.2 MW. Three QSTS modes decided at the call site, with the
+  full-year one gated behind `confirm_full_year` and the representative one
+  requiring weights. `validate_against_hand_calculation` is the gate the
+  roadmap demanded and agrees to 4.3e-7, where the residual is exactly the
+  `sourcebus` gap — so there is no unit error left in the exporter.
+
+- `benchmarks/opendss.py` and `docs/opendss.md`.
+
 - **`plant.risk`: phase 7.** `downtime` resolves outage duration from the SKU
   lead-time bands rather than from a repair estimate — a 100 MVA step-up
   transformer is $1.9M with a 78-162 week lead time, so losing one is $12.8M of

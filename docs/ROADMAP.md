@@ -96,7 +96,7 @@ What has to be modelled for each, and is not yet:
 | 1 | Conversion physics + pvlib cross-check | **done** |
 | 2 | Plant electrical network | **done** |
 | 3 | Resource + `hzrd` bridge: forcing, exposure, performance derates | **done** |
-| 4 | OpenDSS + QSTS | not started |
+| 4 | OpenDSS + QSTS | **done** |
 | 5 | Interconnection: screens, implied equipment, market economics | **partly done** |
 | 6 | Economics | **done** |
 | 7 | `rsk` coupling | **done** |
@@ -347,7 +347,7 @@ Expensive to learn and all three now encoded rather than remembered:
   the shock alone with the day pattern off, and if it reproduces the result
   the weather contributed nothing.
 
-### Phase 4 — OpenDSS and QSTS
+### Phase 4 — OpenDSS and QSTS — **done**
 
 Via `dss-python` / `opendssdirect.py`: cross-platform, no Windows COM. Export
 the plant and host feeder to a `.dss` circuit; host feeders are IEEE 13 / 34 /

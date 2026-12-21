@@ -90,8 +90,8 @@ economics. The rest is named, scoped and not written.
 | `plant.tech` | **built** — the technology layer: generators, stores and fuel converters, with the state-dependent physics that distinguishes them |
 | `plant.hazard` | **built** — the `hzrd` contract, the exposure map with its performance/survival channel, soiling, snow, stow and ambient derates, and a fragility layer that refuses to answer uncalibrated |
 | `plant.resource` | **built** — solar position, clear-sky, decomposition, three transposition models, single-axis tracking with backtracking; terrain downscaling from `hzrd` still to come |
-| `plant.dss` | OpenDSS export and QSTS — not written |
 | `plant.interconnect` | **built** — fault contribution by technology, eight screens each with its margin, and the equipment the requirements imply across direct, distribution and transmission connection; market economics not yet |
+| `plant.dss` | **built** — export to OpenDSS, unbalanced three-phase power flow, three QSTS modes with the full-year one gated, and a hand-calculation gate that agrees to 4.3e-7 |
 | `plant.econ` | **built** — discounting with a refused nominal/real mix, LCOE whose denominator is discounted, MACRS with the ITC basis reduction, the ITC/PTC crossover, four market structures, **capacity accreditation**, captured price and cannibalization, and storage arbitrage as a linear program labelled an upper bound |
 | `plant.risk` | **built** — outage duration from SKU lead times, the spare decision, compound-Poisson aggregation with rank-defined tail measures, and the `rsk` portfolio contract |
 
@@ -568,6 +568,52 @@ Nothing here returns a verdict. "Miscoordinated from 4,524 A to 20,000 A" is
 actionable; "fails" is not. Full account in
 [`docs/protection-coordination.md`](docs/protection-coordination.md).
 
+### What the balanced solver reports as exactly zero
+
+The collection system is solved by a backward-forward sweep on a radial tree:
+fast, correct for a balanced plant, and **unable to see phases at all**. So one
+quantity it reports is zero by construction rather than by measurement — the
+residual current, the vector sum of the three phases, which flows in the
+neutral or the earth.
+
+| case | a | b | c | residual | imbalance |
+|---|---:|---:|---:|---:|---:|
+| balanced | 125.65 | 125.65 | 125.65 | **0.00** | 0.0% |
+| one phase carrying 600 kW | 96.87 | 125.83 | 125.80 | **31.94** | 24.9% |
+| the same at 1.2 MW | 70.86 | 126.02 | 125.96 | **64.14** | 51.3% |
+
+Amperes in the earth, on a plant the sweep calls perfectly symmetric. That
+number sets a ground-fault relay's pickup and decides whether a 50N element
+nuisance-trips, and no amount of work on the balanced solver produces it. That
+is the whole argument for `plant.dss` rather than a second solver grown inside
+this package. Losing whole three-phase inverters, by contrast, *is* balanced,
+and the sweep models it correctly — nothing there needs OpenDSS.
+
+**The gate the roadmap demanded.** Check against a hand calculation on a
+circuit small enough to write down before trusting anything on an 8,500-node
+feeder. The phasor fixed point agrees to **4.3×10⁻⁷**, and the residual is
+*exactly* the gap between `sourcebus` and 1.0 pu — which is what says there is
+no unit error left: every remaining difference is the source's own impedance.
+The failure mode here is not a crash but a factor of 1,000 or a √3 that a large
+feeder absorbs without complaining.
+
+The same check shows why the formula everyone remembers is seventy times worse.
+`ΔV ≈ I(R cos φ + X sin φ)` is off by 3.5×10⁻⁵, and not because of the
+approximation — dropping the quadrature term is worth 5×10⁻⁶. It is the load
+model: a constant-power load draws more current as the voltage it caused sags.
+(One step in the fixed point is easy to miss and was missed here first — the
+current's angle is referenced to the *load* voltage, not the source. Treating
+both as real gives 1.1×10⁻⁵ and looks close enough to accept.)
+
+**The performance problem is the design problem**, so it is decided at the call
+site: `SNAPSHOT` for optimization loops, `REPRESENTATIVE` for a weighted subset,
+and `FULL_YEAR`, which `timeseries` refuses without `confirm_full_year=True` —
+the difference between a thirty-second call and a forty-minute one should be a
+decision rather than a discovery. Representative-day reduction cannot see
+*sequence*, so a tap changer hunting or a battery's state of charge is outside
+what it can answer, and the result says so. Full account in
+[`docs/opendss.md`](docs/opendss.md).
+
 ### Economics: four conventions that decide the answer
 
 The arithmetic in phase 6 is a spreadsheet's worth. The errors are not in the
@@ -810,7 +856,7 @@ src/plant/
   tech/         generator/store/fuel-converter interface, storage, bess, registry
   hazard/       perils, exposure map, forcing contract, performance, fragility
   resource/     solar position, irradiance, tracking, site
-  dss/          not written - phase 4
+  dss/          circuit export, unbalanced power flow, QSTS modes
   interconnect/ fault contribution, screens with margins, protection
                 coordination and infeed, implied equipment
   econ/         discounting and LCOE, market structures and accreditation,
@@ -819,7 +865,7 @@ src/plant/
 benchmarks/     pvlib cross-check, collection-loss gate, hazard channel,
                 storage comparison, interconnection, clear-sky year,
                 storage duration crossover, protection coordination,
-                market structure, downtime and loss
+                market structure, downtime and loss, OpenDSS
 docs/           ROADMAP.md and one document per validated claim
 tests/
 ```
