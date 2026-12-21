@@ -86,8 +86,14 @@ def choose_parts(catalog):
         "inverter": inverter,
         "pad_transformer": catalog.get(SKUClass.TRANSFORMER, "pad-3000-34.5-0.6"),
         "gsu": catalog.get(SKUClass.TRANSFORMER, "gsu-100000-230-34.5"),
-        "string_conductor": catalog.get(SKUClass.CONDUCTOR, "2 AWG-cu-0.6kv"),
-        "combiner_conductor": catalog.get(SKUClass.CONDUCTOR, "750-al-0.6kv"),
+        # Three circuits at three voltages, so three conductor classes. The
+        # DC side reaches 1,428 V on a cold morning and needs 2 kV PV Wire;
+        # the inverter's AC output is a 600 V circuit. Asking the catalogue
+        # for "750 aluminium" without saying which class is how this
+        # benchmark ran 600 V building wire on the DC side until the
+        # voltage-class checks were added.
+        "string_conductor": catalog.get(SKUClass.CONDUCTOR, "2 AWG-cu-2kv"),
+        "combiner_conductor": catalog.get(SKUClass.CONDUCTOR, "750-al-2kv"),
         "lv_conductor": catalog.get(SKUClass.CONDUCTOR, "750-al-0.6kv"),
         "mv_conductor": catalog.get(SKUClass.CONDUCTOR, "1000-al-35kv"),
     }

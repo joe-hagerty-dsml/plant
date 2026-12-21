@@ -179,13 +179,37 @@ def test_resistance_falls_with_area_and_reactance_barely_moves():
             ),
             key=lambda w: w.area_kcmil,
         )
-        if len(by_area) < 3:
+        if len(by_area) < 4:
+            # The 2 kV aluminium records are three sizes chosen for
+            # combiner runs rather than a full ladder, and a span of three
+            # does not say anything about how resistance scales.
             continue
         resistances = [w.r_ohm_per_km for w in by_area]
         reactances = [w.x_ohm_per_km for w in by_area]
         assert np.all(np.diff(resistances) < 0), f"{voltage} kV: {resistances}"
         assert max(resistances) / min(resistances) > 8
         assert max(reactances) / min(reactances) < 1.4
+
+
+def test_the_table_carries_three_voltage_classes_for_three_circuits():
+    """A plant has three DC/AC circuits at three voltages and they do not
+    share a conductor table.
+
+    600 V building wire for the inverter's AC output, 2 kV PV Wire for the
+    DC strings, and 35 kV cable for the collection feeders. Mixing them is
+    not conservative in either direction - it is an insulation that is not
+    qualified for the circuit - and the reference plant was doing it on
+    *both* the DC and the MV side until a voltage-class check was added at
+    each.
+    """
+    classes = {w.voltage_class_kv for w in CONDUCTORS.values()}
+    assert classes == {0.6, 2.0, 35.0}, sorted(classes)
+
+    for wire in CONDUCTORS.values():
+        if wire.voltage_class_kv == 2.0:
+            assert "PV Wire" in wire.insulation, wire.key
+        if wire.voltage_class_kv == 35.0:
+            assert "EPR" in wire.insulation, wire.key
 
 
 def test_medium_voltage_records_are_quoted_hotter_and_rated_differently():
@@ -200,15 +224,20 @@ def test_medium_voltage_records_are_quoted_hotter_and_rated_differently():
     load factor. Both facts are carried on the record so a reader cannot
     mistake which rule produced the number.
     """
-    mv = [w for w in CONDUCTORS.values() if w.voltage_class_kv > 1.0]
+    mv = [w for w in CONDUCTORS.values() if w.voltage_class_kv == 35.0]
     assert mv
     for wire in mv:
         assert wire.r_ref_temp_c == 90.0, wire.key
         assert "IEEE 835" in wire.install_method, wire.key
         assert wire.raceway == "direct burial", wire.key
 
-    lv = [w for w in CONDUCTORS.values() if w.voltage_class_kv <= 1.0]
-    for wire in lv:
+    # The 600 V and 2 kV records are both NEC-rated and both quoted at the
+    # 75 C reference, even though PV Wire is a 90 C article: the 90 C part
+    # is the *ampacity column*, not the resistance reference, and conflating
+    # the two is how a 6% error in I-squared-R gets in.
+    for wire in CONDUCTORS.values():
+        if wire.voltage_class_kv == 35.0:
+            continue
         assert wire.r_ref_temp_c == 75.0, wire.key
         assert "NEC" in wire.install_method, wire.key
 

@@ -15,7 +15,7 @@ reference 100 MW
 
 Parts resolved from the catalog: module `AMPS Solar AMPS-550P-144BB`, inverter `GE Renewable Energy: RIU-2500-U {550V}`, pad-mount `pad-3000-34.5-0.6`, GSU `gsu-100000-230-34.5`, MV conductor `1000-al-35kv`.
 
-String and conductor counts are derived, not chosen: 26 modules per string, 227 strings per inverter, 13 parallel sets on the combiner run and 9 on the LV run.
+String and conductor counts are derived, not chosen: 26 modules per string, 227 strings per inverter, 12 parallel sets on the combiner run and 9 on the LV run.
 
 ## String sizing
 
@@ -26,9 +26,11 @@ pass  Voc cold vs inverter max        1,428.1 <=    1,500.0 V    margin   +4.79%
 pass  Vmp cold vs MPPT ceiling        1,230.8 <=    1,500.0 V    margin  +17.95%
 pass  Vmp hot vs MPPT floor             915.4 >=      800.0 V    margin  +14.43%
 pass  Voc cold vs MPPT ceiling        1,428.1 <=    1,500.0 V    margin   +4.79%
-pass  string Isc x 1.56 vs ampacity       21.5 <=      115.0 A    margin  +81.35%
+pass  Voc cold vs string cable rating    1,428.1 <=    2,000.0 V    margin  +28.59%
+pass  Voc cold vs combiner cable rating    1,428.1 <=    2,000.0 V    margin  +28.59%
+pass  string Isc x 1.56 vs ampacity       21.5 <=      130.0 A    margin  +83.50%
 FAIL  Idc for rated DC vs Idc max     2,817.5 <=    2,645.3 A    margin   -6.51%
-pass  array Isc x 1.56 vs combiner run    4,869.5 <=    5,005.0 A    margin   +2.71%
+pass  array Isc x 1.56 vs combiner run    4,869.5 <=    5,220.0 A    margin   +6.72%
 
 binding: Idc for rated DC vs Idc max at -6.51% — the inverter cannot draw enough current at hot-afternoon voltage to reach its own rated DC power, so it derates before it clips
 ```
@@ -44,13 +46,13 @@ which exaggerates every `I²R` share rather than flattering it. See
 | step | MWh | % of ideal DC |
 |---|---:|---:|
 | ideal DC at the module maximum power points | 287,621 | 100.00% |
-| DC wiring I2R | −1,259 | −0.44% |
+| DC wiring I2R | −1,338 | −0.47% |
 | MPP displacement by wiring | −1 | −0.00% |
 | outside the MPPT window | −0 | −0.00% |
-| inverter DC current limit | −3,468 | −1.21% |
+| inverter DC current limit | −3,462 | −1.20% |
 | DC below inverter starting power | −3 | −0.00% |
-| inverter conversion | −7,589 | −2.64% |
-| inverter AC clipping | −5,469 | −1.90% |
+| inverter conversion | −7,586 | −2.64% |
+| inverter AC clipping | −5,442 | −1.89% |
 | inverter night tare | −12 | −0.00% |
 | LV cable I2R | −275 | −0.10% |
 | pad-mount core loss | −841 | −0.29% |
@@ -59,7 +61,7 @@ which exaggerates every `I²R` share rather than flattering it. See
 | GSU core loss | −420 | −0.15% |
 | GSU winding loss | −552 | −0.19% |
 | site auxiliary load * | −2,190 | −0.76% |
-| **net at the POI** | **264,185** | **91.85%** |
+| **net at the POI** | **264,142** | **91.84%** |
 
 `*` assumed derate, not computed from a part.
 Collection system (LV cable to POI, excluding conversion and curtailment): **1.20%**.
@@ -81,17 +83,17 @@ Collection system (LV cable to POI, excluding conversion and curtailment): **1.2
 
 | variant | collection | at design point | MV I²R | transformers | net PR |
 |---|---:|---:|---:|---:|---:|
-| reference | 1.20% | 0.93% | 0.10% | 1.00% | 91.85% |
-| spans 200 m | 1.17% | 0.90% | 0.08% | 1.00% | 91.88% |
-| spans 700 m | 1.26% | 0.99% | 0.16% | 1.00% | 91.79% |
-| spans 1200 m | 1.34% | 1.08% | 0.25% | 1.00% | 91.71% |
-| spans 2500 m | 1.55% | 1.31% | 0.46% | 1.00% | 91.50% |
-| 12 pads per circuit | 1.30% | 1.03% | 0.21% | 0.99% | 91.67% |
-| MV 500 kcmil | 1.30% | 1.04% | 0.21% | 1.00% | 91.75% |
-| two inverters per pad-mount | 1.38% | 1.24% | 0.07% | 1.22% | 91.67% |
-| DC/AC 1.10 | 1.22% | 1.09% | 0.10% | 1.03% | 94.90% |
+| reference | 1.20% | 0.93% | 0.10% | 1.00% | 91.84% |
+| spans 200 m | 1.17% | 0.90% | 0.08% | 1.00% | 91.86% |
+| spans 700 m | 1.26% | 0.99% | 0.16% | 1.00% | 91.78% |
+| spans 1200 m | 1.34% | 1.08% | 0.25% | 1.00% | 91.70% |
+| spans 2500 m | 1.55% | 1.31% | 0.46% | 1.00% | 91.48% |
+| 12 pads per circuit | 1.30% | 1.03% | 0.21% | 0.99% | 91.65% |
+| MV 500 kcmil | 1.30% | 1.04% | 0.21% | 1.00% | 91.73% |
+| two inverters per pad-mount | 1.38% | 1.24% | 0.07% | 1.22% | 91.65% |
+| DC/AC 1.10 | 1.22% | 1.09% | 0.10% | 1.03% | 94.87% |
 | DC/AC 1.50 | 1.14% | 0.81% | 0.10% | 0.94% | 86.37% |
-| power factor 0.95 | 1.28% | 1.02% | 0.12% | 1.06% | 91.77% |
+| power factor 0.95 | 1.28% | 1.02% | 0.12% | 1.06% | 91.76% |
 
 `at design point` is the same subtotal taken over the top 1% of generating intervals, which is the condition a published loss allowance is usually quoted at and the condition the conductor was sized for.
 
@@ -102,7 +104,7 @@ before answering it.
 
 - **Inverter AC terminals to the POI** — LV cable, both transformers,
   the MV circuit: **1.20%** of ideal DC energy. Below the 2–4% range.
-- **Including DC wiring and site auxiliary load**, which several published loss stacks fold into the same line: **2.40%**. That is inside the range.
+- **Including DC wiring and site auxiliary load**, which several published loss stacks fold into the same line: **2.42%**. That is inside the range.
 
 So the model reproduces the published range under the broader reading
 and sits under it on the narrow one. Rather than lengthening cable until

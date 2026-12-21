@@ -235,6 +235,29 @@ def check_block(
             "sunrise, so the block starts late",
         ),
         Check(
+            name="Voc cold vs string cable rating",
+            value=voc_cold,
+            limit=block.string.conductor.voltage_class_kv * 1000.0,
+            units="V",
+            upper=True,
+            why="the home-run conductor is rated below the voltage it "
+            "carries, which is not a derate but an insulation that is not "
+            "qualified for the circuit. This check did not exist until the "
+            "reference plant was found running 600 V building wire on a "
+            "1,437 V string: the cold-voltage check was made against the "
+            "inverter and never against the cable",
+        ),
+        Check(
+            name="Voc cold vs combiner cable rating",
+            value=voc_cold,
+            limit=block.combiner_conductor.voltage_class_kv * 1000.0,
+            units="V",
+            upper=True,
+            why="the combiner-to-inverter run is rated below the voltage it "
+            "carries; the string and the combiner run see the same DC "
+            "voltage and are often specified from different tables",
+        ),
+        Check(
             name="string Isc x 1.56 vs ampacity",
             value=string_current,
             limit=block.string.conductor.ampacity_a,

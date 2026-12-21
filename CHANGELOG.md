@@ -225,6 +225,21 @@ All notable changes to `plant` are recorded here, following
 
 ### Fixed
 
+- **And the same defect on the DC side.** A string reaches 1,437 V
+  open-circuit on a cold morning; the sizing model checked that against the
+  inverter's 1,500 V maximum and never against the conductor, which was the
+  same 600 V building wire. Eight 2 kV PV Wire records are added and
+  `check_block` gains `Voc cold vs string cable rating` and
+  `Voc cold vs combiner cable rating`. Unlike the MV case this changed a design
+  output: PV Wire is rated on the 90 C ampacity column, so the combiner run
+  needs 12 parallel sets rather than 13 — $63,720 of 750 kcmil aluminium not
+  bought, against 0.03 points of extra DC wiring loss.
+
+  Both cases share a shape: a conductor is asked for exactly one number by each
+  model that touches it, and resistance and ampacity are both well defined on
+  entirely the wrong cable. Only a check on the property neither model consults
+  can catch it.
+
 - **The reference plant ran a 600 V cable on a 34.5 kV feeder.** The conductor
   table had no medium-voltage records at all, and nothing noticed, because the
   loss model only ever asks a conductor for resistance and the sizing model

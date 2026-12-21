@@ -45,7 +45,13 @@ from plant.sku.passive import CONDUCTORS, TRANSFORMERS
 MODULE = a_module("Aptos Solar Technology LLC DNA-144-BFN10-605W-DG")
 INVERTER = a_central_inverter()  # 2.5 MW central, 800-1500 V window
 
-STRING_WIRE = CONDUCTORS["2 AWG-cu-0.6kv"]
+# Three circuits, three voltage classes. The DC side runs to 1,437 V on a
+# cold morning so it needs 2 kV PV Wire; the inverter's AC output is a 600 V
+# circuit; the collection feeder is 34.5 kV. Using one conductor for all
+# three is what the voltage-class checks now refuse, and what this fixture
+# did until they were added.
+STRING_WIRE = CONDUCTORS["2 AWG-cu-2kv"]
+COMBINER_WIRE = CONDUCTORS["750-al-2kv"]
 FAT_WIRE = CONDUCTORS["750-al-0.6kv"]
 MV_WIRE = CONDUCTORS["1000-al-35kv"]
 PAD = TRANSFORMERS["pad-2500-34.5-0.6"]
@@ -62,7 +68,7 @@ def a_block(*, length_m: float = 80.0, strings: int = 200, modules: int = 25):
         ),
         strings_per_block=strings,
         inverter=INVERTER,
-        combiner_conductor=FAT_WIRE,
+        combiner_conductor=COMBINER_WIRE,
         combiner_length_m=length_m,
         combiner_parallel_sets=8,
     )
@@ -75,7 +81,7 @@ def a_plant(**kwargs) -> PlantDesign:
         pad_transformer=PAD,
         gsu=GSU,
         string_conductor=STRING_WIRE,
-        combiner_conductor=FAT_WIRE,
+        combiner_conductor=COMBINER_WIRE,
         lv_conductor=FAT_WIRE,
         mv_conductor=MV_WIRE,
         pads_per_feeder=kwargs.pop("pads_per_feeder", 3),
@@ -123,7 +129,7 @@ def test_parallel_sets_divide_the_resistance():
     assert many.combiner_resistance_ohm() == pytest.approx(
         one.combiner_resistance_ohm() * one.combiner_parallel_sets / 4
     )
-    assert many.combiner_ampacity_a == 4 * FAT_WIRE.ampacity_a
+    assert many.combiner_ampacity_a == 4 * COMBINER_WIRE.ampacity_a
 
 
 def test_a_feeder_must_be_a_tree_with_one_root():

@@ -315,6 +315,71 @@ CONDUCTORS: dict[str, ConductorSKU] = {
         _wire("500", "Al", r_per_km=0.141, x_per_km=0.128, ampacity=310, kcmil=500.0),
         _wire("750", "Al", r_per_km=0.0951, x_per_km=0.125, ampacity=385, kcmil=750.0),
         _wire("1000", "Al", r_per_km=0.0755, x_per_km=0.121, ampacity=445, kcmil=1000.0),
+        # -- photovoltaic DC, 2 kV -----------------------------------------
+        #
+        # **The same defect as the medium-voltage one, on the other side of
+        # the inverter.** A modern string runs to 1,500 V and its open-circuit
+        # voltage on a cold morning is higher still - 1,437 V on the reference
+        # plant. Every conductor above is rated 600 V, and the sizing model
+        # checked that cold voltage against the *inverter* and never against
+        # the cable carrying it.
+        #
+        # PV Wire is a distinct article from building wire: 2,000 V rated,
+        # sunlight-resistant, 90 C wet and dry, and sized under NEC Article
+        # 690 rather than 310 alone. Ampacities here are the 90 C column for
+        # three current-carrying conductors in a raceway, before the
+        # temperature and conduit-fill derates that Article 690 then applies -
+        # which is why ``choose_parallel_sets`` takes a factor rather than
+        # assuming one.
+        _wire(
+            "10 AWG", "Cu", r_per_km=3.950, x_per_km=0.190, ampacity=40,
+            kcmil=10.38, voltage_class_kv=2.0, insulation="PV Wire XLPO",
+            install_method="3 conductors in raceway, 90 C",
+            ampacity_basis="NEC Table 310.16, 90 C column",
+        ),
+        _wire(
+            "8 AWG", "Cu", r_per_km=2.480, x_per_km=0.177, ampacity=55,
+            kcmil=16.51, voltage_class_kv=2.0, insulation="PV Wire XLPO",
+            install_method="3 conductors in raceway, 90 C",
+            ampacity_basis="NEC Table 310.16, 90 C column",
+        ),
+        _wire(
+            "6 AWG", "Cu", r_per_km=1.560, x_per_km=0.167, ampacity=75,
+            kcmil=26.24, voltage_class_kv=2.0, insulation="PV Wire XLPO",
+            install_method="3 conductors in raceway, 90 C",
+            ampacity_basis="NEC Table 310.16, 90 C column",
+        ),
+        _wire(
+            "4 AWG", "Cu", r_per_km=0.980, x_per_km=0.157, ampacity=95,
+            kcmil=41.74, voltage_class_kv=2.0, insulation="PV Wire XLPO",
+            install_method="3 conductors in raceway, 90 C",
+            ampacity_basis="NEC Table 310.16, 90 C column",
+        ),
+        _wire(
+            "2 AWG", "Cu", r_per_km=0.623, x_per_km=0.148, ampacity=130,
+            kcmil=66.36, voltage_class_kv=2.0, insulation="PV Wire XLPO",
+            install_method="3 conductors in raceway, 90 C",
+            ampacity_basis="NEC Table 310.16, 90 C column",
+        ),
+        # Combiner-to-inverter runs, which carry a whole block.
+        _wire(
+            "4/0", "Al", r_per_km=0.328, x_per_km=0.135, ampacity=205,
+            kcmil=211.6, voltage_class_kv=2.0, insulation="PV Wire XLPO",
+            install_method="3 conductors in raceway, 90 C",
+            ampacity_basis="NEC Table 310.16, 90 C column",
+        ),
+        _wire(
+            "500", "Al", r_per_km=0.141, x_per_km=0.128, ampacity=350,
+            kcmil=500.0, voltage_class_kv=2.0, insulation="PV Wire XLPO",
+            install_method="3 conductors in raceway, 90 C",
+            ampacity_basis="NEC Table 310.16, 90 C column",
+        ),
+        _wire(
+            "750", "Al", r_per_km=0.0951, x_per_km=0.125, ampacity=435,
+            kcmil=750.0, voltage_class_kv=2.0, insulation="PV Wire XLPO",
+            install_method="3 conductors in raceway, 90 C",
+            ampacity_basis="NEC Table 310.16, 90 C column",
+        ),
         # -- medium voltage ------------------------------------------------
         #
         # **These did not exist and their absence was a real defect.** Every

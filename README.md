@@ -568,7 +568,7 @@ Nothing here returns a verdict. "Miscoordinated from 4,524 A to 20,000 A" is
 actionable; "fails" is not. Full account in
 [`docs/protection-coordination.md`](docs/protection-coordination.md).
 
-### A 600 V cable on a 34.5 kV feeder
+### A 600 V cable on a 34.5 kV feeder — and on a 1,437 V string
 
 The conductor table had **no medium-voltage records at all**, so the reference
 plant ran a 0.6 kV cable on a 34.5 kV collection feeder for the whole of phase
@@ -590,6 +590,25 @@ the MV record's 90 °C resistance is *lower* than the LV record's at 75 °C. The
 reported **loading** was not. At 445 A against 625 A, a segment carrying 440 A
 reads **0.99 pu** against the NEC table and **0.70 pu** against IEEE 835 — one
 is an overload alarm, the other is a comfortably loaded cable.
+
+**Then the same defect turned up on the DC side.** A modern string reaches
+1,437 V open-circuit on a cold morning, and the sizing model checked that
+voltage against the *inverter* and never against the cable carrying it — which
+was the same 600 V building wire. Eight 2 kV **PV Wire** records now ship, and
+`check_block` gained `Voc cold vs string cable rating` and
+`Voc cold vs combiner cable rating`.
+
+That one changed a design output rather than a report. PV Wire's 90 °C ampacity
+column carries more current than the 75 °C building-wire column, so the
+combiner run needs **12 parallel sets instead of 13** — **$63,720 of 750 kcmil
+aluminium not bought**, at a cost of 0.03 points of DC wiring loss. A real
+capital-against-energy tradeoff that the wrong record hid completely.
+
+The two cases share a shape worth naming: **a conductor is asked for exactly
+one number by each model that touches it** — resistance by the loss model,
+ampacity by the sizing model — and both are well defined on entirely the wrong
+cable. Nothing downstream can notice. Only a check on the property neither
+model consults can.
 
 ### What the balanced solver reports as exactly zero
 

@@ -546,6 +546,14 @@ reads later as an oversight.
   for its own soil resistivity, burial depth, spacing and load factor — and
   they carry that basis in `install_method` so the two tables cannot be
   compared by accident.
+- **The DC side had the same defect and it was found by looking for it.** A
+  string reaches 1,437 V open-circuit on a cold morning and the sizing model
+  checked that against the inverter, never against the cable — which was
+  600 V building wire. Eight 2 kV PV Wire records ship and `check_block` has
+  two new voltage-class checks. The consequence was a *design* change rather
+  than a reporting one: PV Wire's 90 C ampacity column means the combiner run
+  needs 12 parallel sets rather than 13, which is $63,720 of aluminium not
+  bought against 0.03 points of extra DC wiring loss.
 - **Switchgear, relays, combiners, foundations, SCADA.** The `SKUClass`
   members exist; the tables do not. Relay TCC curves are a phase 5
   dependency.
