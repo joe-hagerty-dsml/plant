@@ -13,7 +13,7 @@ reference 100 MW
   contains representative parts: losses are a credible estimate for a plant of this design, not a guarantee for this one
 ```
 
-Parts resolved from the catalog: module `AMPS Solar AMPS-550P-144BB`, inverter `GE Renewable Energy: RIU-2500-U {550V}`, pad-mount `pad-3000-34.5-0.6`, GSU `gsu-100000-230-34.5`, MV conductor `1000-al-0.6kv`.
+Parts resolved from the catalog: module `AMPS Solar AMPS-550P-144BB`, inverter `GE Renewable Energy: RIU-2500-U {550V}`, pad-mount `pad-3000-34.5-0.6`, GSU `gsu-100000-230-34.5`, MV conductor `1000-al-35kv`.
 
 String and conductor counts are derived, not chosen: 26 modules per string, 227 strings per inverter, 13 parallel sets on the combiner run and 9 on the LV run.
 
@@ -55,43 +55,43 @@ which exaggerates every `I²R` share rather than flattering it. See
 | LV cable I2R | −275 | −0.10% |
 | pad-mount core loss | −841 | −0.29% |
 | pad-mount winding loss | −1,055 | −0.37% |
-| MV collection I2R | −346 | −0.12% |
+| MV collection I2R | −301 | −0.10% |
 | GSU core loss | −420 | −0.15% |
 | GSU winding loss | −552 | −0.19% |
 | site auxiliary load * | −2,190 | −0.76% |
-| **net at the POI** | **264,141** | **91.84%** |
+| **net at the POI** | **264,185** | **91.85%** |
 
 `*` assumed derate, not computed from a part.
-Collection system (LV cable to POI, excluding conversion and curtailment): **1.21%**.
+Collection system (LV cable to POI, excluding conversion and curtailment): **1.20%**.
 
 - Balanced three-phase; phase unbalance needs the unbalanced solver in phase 4 and is not estimated here.
 - Module mismatch and row-to-row shading are not modelled from geometry; see `mismatch_derate`.
-- Soiling is absent from this run (`soiling_derate = 1.0`), so the result is a clean-array upper bound.
+- No hazard forcing and `soiling_derate = 1.0`: soiling, snow and stow are all absent, so the result is a clean-array upper bound.
 - Transformer and conductor data are representative values for the class, not quotes for specific parts.
 
 ## Network state
 
-- `feeder-1`: voltage 1.0000–1.0021 pu (worst 1.0021 at `f1-pad8`), peak conductor loading 74.8%
-- `feeder-2`: voltage 1.0000–1.0021 pu (worst 1.0021 at `f2-pad8`), peak conductor loading 74.8%
-- `feeder-3`: voltage 1.0000–1.0021 pu (worst 1.0021 at `f3-pad8`), peak conductor loading 74.8%
-- `feeder-4`: voltage 1.0000–1.0021 pu (worst 1.0021 at `f4-pad8`), peak conductor loading 74.8%
-- `feeder-5`: voltage 1.0000–1.0021 pu (worst 1.0021 at `f5-pad8`), peak conductor loading 74.8%
+- `feeder-1`: voltage 1.0000–1.0018 pu (worst 1.0018 at `f1-pad8`), peak conductor loading 53.3%
+- `feeder-2`: voltage 1.0000–1.0018 pu (worst 1.0018 at `f2-pad8`), peak conductor loading 53.3%
+- `feeder-3`: voltage 1.0000–1.0018 pu (worst 1.0018 at `f3-pad8`), peak conductor loading 53.3%
+- `feeder-4`: voltage 1.0000–1.0018 pu (worst 1.0018 at `f4-pad8`), peak conductor loading 53.3%
+- `feeder-5`: voltage 1.0000–1.0018 pu (worst 1.0018 at `f5-pad8`), peak conductor loading 53.3%
 
 ## Sensitivity
 
 | variant | collection | at design point | MV I²R | transformers | net PR |
 |---|---:|---:|---:|---:|---:|
-| reference | 1.21% | 0.95% | 0.12% | 1.00% | 91.84% |
-| spans 200 m | 1.18% | 0.92% | 0.09% | 1.00% | 91.87% |
-| spans 700 m | 1.28% | 1.02% | 0.19% | 1.00% | 91.77% |
-| spans 1200 m | 1.38% | 1.12% | 0.28% | 1.00% | 91.67% |
-| spans 2500 m | 1.62% | 1.38% | 0.53% | 1.00% | 91.43% |
-| 12 pads per circuit | 1.33% | 1.06% | 0.24% | 0.99% | 91.63% |
-| MV 500 kcmil | 1.32% | 1.06% | 0.22% | 1.00% | 91.73% |
-| two inverters per pad-mount | 1.39% | 1.25% | 0.08% | 1.22% | 91.66% |
-| DC/AC 1.10 | 1.23% | 1.11% | 0.11% | 1.03% | 94.89% |
-| DC/AC 1.50 | 1.15% | 0.82% | 0.12% | 0.94% | 86.36% |
-| power factor 0.95 | 1.30% | 1.04% | 0.13% | 1.06% | 91.75% |
+| reference | 1.20% | 0.93% | 0.10% | 1.00% | 91.85% |
+| spans 200 m | 1.17% | 0.90% | 0.08% | 1.00% | 91.88% |
+| spans 700 m | 1.26% | 0.99% | 0.16% | 1.00% | 91.79% |
+| spans 1200 m | 1.34% | 1.08% | 0.25% | 1.00% | 91.71% |
+| spans 2500 m | 1.55% | 1.31% | 0.46% | 1.00% | 91.50% |
+| 12 pads per circuit | 1.30% | 1.03% | 0.21% | 0.99% | 91.67% |
+| MV 500 kcmil | 1.30% | 1.04% | 0.21% | 1.00% | 91.75% |
+| two inverters per pad-mount | 1.38% | 1.24% | 0.07% | 1.22% | 91.67% |
+| DC/AC 1.10 | 1.22% | 1.09% | 0.10% | 1.03% | 94.90% |
+| DC/AC 1.50 | 1.14% | 0.81% | 0.10% | 0.94% | 86.37% |
+| power factor 0.95 | 1.28% | 1.02% | 0.12% | 1.06% | 91.77% |
 
 `at design point` is the same subtotal taken over the top 1% of generating intervals, which is the condition a published loss allowance is usually quoted at and the condition the conductor was sized for.
 
@@ -101,8 +101,8 @@ The gate turns out to be a question about scope, which is worth saying
 before answering it.
 
 - **Inverter AC terminals to the POI** — LV cable, both transformers,
-  the MV circuit: **1.21%** of ideal DC energy. Below the 2–4% range.
-- **Including DC wiring and site auxiliary load**, which several published loss stacks fold into the same line: **2.41%**. That is inside the range.
+  the MV circuit: **1.20%** of ideal DC energy. Below the 2–4% range.
+- **Including DC wiring and site auxiliary load**, which several published loss stacks fold into the same line: **2.40%**. That is inside the range.
 
 So the model reproduces the published range under the broader reading
 and sits under it on the narrow one. Rather than lengthening cable until
@@ -110,10 +110,10 @@ the narrow number lands in the range, here is what the model actually
 says, each point readable against the sweep above:
 
 1. **The subtotal is dominated by the transformers, not the cable.**
-   Transformer loss is 1.00% of the 1.21%; the MV circuit is 0.12%. Every variant in the sweep
+   Transformer loss is 1.00% of the 1.20%; the MV circuit is 0.10%. Every variant in the sweep
    keeps that ordering, including the one with 2.5 km spans.
 2. **It behaves like a constant, not like an `I²R` allowance.** Taken over
-   the top 1% of generating intervals the same subtotal is 0.95% — *lower* than the
+   the top 1% of generating intervals the same subtotal is 0.93% — *lower* than the
    energy-weighted figure, not higher. Transformer core loss is a fixed
    number of watts, so its share is largest when output is smallest. A
    rule-of-thumb derate quoted at the design point and applied to annual

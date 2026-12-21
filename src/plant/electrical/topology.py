@@ -363,6 +363,32 @@ class Feeder:
                 )
         self.ordered()  # raises on a cycle
 
+        # A conductor rated below the circuit it is on is not an
+        # approximation, it is an impossible object - and nothing else in
+        # this package would ever notice. The loss model asks a conductor
+        # only for resistance and the sizing model asks it only for
+        # ampacity, and both are perfectly well defined on the wrong cable.
+        # The reference plant ran a 600 V conductor on a 34.5 kV feeder for
+        # the whole of phase 2 because of exactly that.
+        underrated = [
+            (node.name, node.segment.conductor.key, node.segment.conductor.voltage_class_kv)
+            for node in self.nodes
+            if node.segment is not None
+            and node.segment.conductor.voltage_class_kv < self.nominal_kv
+        ]
+        if underrated:
+            first = underrated[0]
+            raise ValueError(
+                f"feeder {self.name!r} runs at {self.nominal_kv} kV but "
+                f"{len(underrated)} segment(s) use conductor rated below it - "
+                f"{first[0]!r} uses {first[1]!r} at {first[2]} kV. A cable "
+                "below its circuit voltage is not a modelling approximation; "
+                "plant.sku.passive ships 35 kV class records for collection "
+                "feeders, and their ampacity is an IEEE 835 figure rather "
+                "than an NEC table value because a buried MV circuit is not "
+                "governed by the NEC table."
+            )
+
     def ordered(self) -> tuple[FeederNode, ...]:
         """Nodes parent-before-child.
 

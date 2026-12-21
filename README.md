@@ -568,6 +568,29 @@ Nothing here returns a verdict. "Miscoordinated from 4,524 A to 20,000 A" is
 actionable; "fails" is not. Full account in
 [`docs/protection-coordination.md`](docs/protection-coordination.md).
 
+### A 600 V cable on a 34.5 kV feeder
+
+The conductor table had **no medium-voltage records at all**, so the reference
+plant ran a 0.6 kV cable on a 34.5 kV collection feeder for the whole of phase
+2. Nothing flagged it, and the reason is worth keeping: the loss model only
+ever asks a conductor for resistance, and the sizing model only ever asks it
+for ampacity. Both are perfectly well defined on the wrong cable.
+
+Six 35 kV class records now ship, quoted at **90 °C** rather than 75 because
+that is what an EPR or XLPE cable is rated to and what a collection circuit
+runs at, with **IEEE 835 direct-burial** ampacities rather than NEC table
+values — a buried MV circuit is not governed by the NEC table at all, it
+depends on soil thermal resistivity, burial depth, spacing and load factor.
+Both facts are carried in `install_method` so the two tables cannot be compared
+by accident. `Feeder.__post_init__` refuses a conductor rated below its circuit
+voltage, and that check failed **48 tests** on its first run.
+
+The energy consequence was small: collection loss moves 1.21% → 1.20%, because
+the MV record's 90 °C resistance is *lower* than the LV record's at 75 °C. The
+reported **loading** was not. At 445 A against 625 A, a segment carrying 440 A
+reads **0.99 pu** against the NEC table and **0.70 pu** against IEEE 835 — one
+is an overload alarm, the other is a comfortably loaded cable.
+
 ### What the balanced solver reports as exactly zero
 
 The collection system is solved by a backward-forward sweep on a radial tree:

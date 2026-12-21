@@ -615,7 +615,7 @@ def _small_plant():
         string_conductor=CONDUCTORS["2 AWG-cu-0.6kv"],
         combiner_conductor=CONDUCTORS["750-al-0.6kv"],
         lv_conductor=CONDUCTORS["750-al-0.6kv"],
-        mv_conductor=CONDUCTORS["1000-al-0.6kv"],
+        mv_conductor=CONDUCTORS["1000-al-35kv"],
         pads_per_feeder=2,
         feeder_count=1,
     )

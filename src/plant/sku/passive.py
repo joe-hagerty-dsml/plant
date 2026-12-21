@@ -245,6 +245,10 @@ def _wire(
     kcmil: float,
     voltage_class_kv: float = 0.6,
     insulation: str = "XHHW-2",
+    install_method: str = "3 conductors in raceway, 75 C",
+    raceway: str = "PVC conduit",
+    r_ref_temp_c: float = 75.0,
+    ampacity_basis: str = "NEC Table 310.16",
 ) -> ConductorSKU:
     """Build a conductor record, pricing it from area and metal.
 
@@ -279,10 +283,10 @@ def _wire(
         voltage_class_kv=voltage_class_kv,
         r_ohm_per_km=r_per_km,
         x_ohm_per_km=x_per_km,
-        r_ref_temp_c=75.0,
+        r_ref_temp_c=r_ref_temp_c,
         ampacity_a=ampacity,
-        install_method="3 conductors in raceway, 75 C",
-        raceway="PVC conduit",
+        install_method=f"{install_method} [{ampacity_basis}]",
+        raceway=raceway,
         area_kcmil=kcmil,
         cost_usd_per_m=usd_per_m,
     )
@@ -311,6 +315,74 @@ CONDUCTORS: dict[str, ConductorSKU] = {
         _wire("500", "Al", r_per_km=0.141, x_per_km=0.128, ampacity=310, kcmil=500.0),
         _wire("750", "Al", r_per_km=0.0951, x_per_km=0.125, ampacity=385, kcmil=750.0),
         _wire("1000", "Al", r_per_km=0.0755, x_per_km=0.121, ampacity=445, kcmil=1000.0),
+        # -- medium voltage ------------------------------------------------
+        #
+        # **These did not exist and their absence was a real defect.** Every
+        # conductor above is 0.6 kV class, and the reference plant was
+        # running one of them on a 34.5 kV collection feeder - a 600 V cable
+        # at 34,500 V, which is not a modelling approximation but an
+        # impossible object. Nothing flagged it, because the loss model only
+        # ever asked a conductor for resistance and the sizing model only
+        # ever asked it for ampacity, and both of those are perfectly
+        # well-defined on the wrong cable.
+        #
+        # Resistance is quoted at **90 C**, not 75, because that is the
+        # continuous conductor temperature an EPR or XLPE-insulated MV cable
+        # is rated to and the temperature a collection circuit actually runs
+        # at. Using the 75 C value understates I2R by about 6%.
+        #
+        # The ampacities are direct-burial figures. They are **not** NEC
+        # table values and should not be compared with the ones above: an
+        # MV collection circuit is governed by IEEE 835 / Neher-McGrath,
+        # where the answer depends on soil thermal resistivity, burial
+        # depth, circuit spacing and load factor. The values here are
+        # representative of 100% insulation level, 90 C conductor, 1 m
+        # depth, 0.9 C-m/W soil, and they carry that basis in
+        # ``install_method`` so a reader cannot mistake which rule produced
+        # them. A real study replaces them; what it must not do is apply the
+        # NEC table and move on.
+        _wire(
+            "1/0", "Al", r_per_km=0.700, x_per_km=0.145, ampacity=185,
+            kcmil=105.6, voltage_class_kv=35.0, insulation="EPR 133%",
+            install_method="direct buried, 1 m, 90 C conductor",
+            raceway="direct burial", r_ref_temp_c=90.0,
+            ampacity_basis="IEEE 835 representative",
+        ),
+        _wire(
+            "4/0", "Al", r_per_km=0.350, x_per_km=0.130, ampacity=270,
+            kcmil=211.6, voltage_class_kv=35.0, insulation="EPR 133%",
+            install_method="direct buried, 1 m, 90 C conductor",
+            raceway="direct burial", r_ref_temp_c=90.0,
+            ampacity_basis="IEEE 835 representative",
+        ),
+        _wire(
+            "350", "Al", r_per_km=0.197, x_per_km=0.122, ampacity=360,
+            kcmil=350.0, voltage_class_kv=35.0, insulation="EPR 133%",
+            install_method="direct buried, 1 m, 90 C conductor",
+            raceway="direct burial", r_ref_temp_c=90.0,
+            ampacity_basis="IEEE 835 representative",
+        ),
+        _wire(
+            "500", "Al", r_per_km=0.138, x_per_km=0.118, ampacity=435,
+            kcmil=500.0, voltage_class_kv=35.0, insulation="EPR 133%",
+            install_method="direct buried, 1 m, 90 C conductor",
+            raceway="direct burial", r_ref_temp_c=90.0,
+            ampacity_basis="IEEE 835 representative",
+        ),
+        _wire(
+            "750", "Al", r_per_km=0.092, x_per_km=0.112, ampacity=545,
+            kcmil=750.0, voltage_class_kv=35.0, insulation="EPR 133%",
+            install_method="direct buried, 1 m, 90 C conductor",
+            raceway="direct burial", r_ref_temp_c=90.0,
+            ampacity_basis="IEEE 835 representative",
+        ),
+        _wire(
+            "1000", "Al", r_per_km=0.069, x_per_km=0.108, ampacity=625,
+            kcmil=1000.0, voltage_class_kv=35.0, insulation="EPR 133%",
+            install_method="direct buried, 1 m, 90 C conductor",
+            raceway="direct burial", r_ref_temp_c=90.0,
+            ampacity_basis="IEEE 835 representative",
+        ),
     ]
 }
 

@@ -532,10 +532,20 @@ reads later as an oversight.
   integral for diffuse and ground-reflected irradiance is a separate number
   per surface geometry and is not implemented.
 - **Spectral correction and soiling.** Both belong with the resource layer.
-- **MV ampacity.** `ConductorSKU.ampacity_a` is the NEC value, which governs
-  the DC side and not the MV collection circuit. The Neher-McGrath /
-  IEEE 835 calculation that does govern it is not implemented, and phase 2
-  must flag MV segments rather than silently applying the NEC table.
+- ~~**MV ampacity.**~~ **Partly closed, and the gap was worse than this note
+  said.** It described a wrong *rating basis*; what was actually happening is
+  that the catalogue had **no medium-voltage conductors at all**, so the
+  reference plant ran a 600 V cable on a 34.5 kV feeder for the whole of
+  phase 2. Nothing flagged it, because the loss model only ever asks a
+  conductor for resistance and the sizing model only ever asks it for
+  ampacity, and both are perfectly well defined on the wrong cable.
+  `plant.sku.passive` now ships six 35 kV class records quoted at 90 C with
+  IEEE 835 direct-burial ampacities, and `Feeder.__post_init__` refuses a
+  conductor rated below its circuit voltage. The ampacities are
+  *representative* rather than computed — a real study solves Neher-McGrath
+  for its own soil resistivity, burial depth, spacing and load factor — and
+  they carry that basis in `install_method` so the two tables cannot be
+  compared by accident.
 - **Switchgear, relays, combiners, foundations, SCADA.** The `SKUClass`
   members exist; the tables do not. Relay TCC curves are a phase 5
   dependency.

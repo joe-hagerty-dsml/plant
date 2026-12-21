@@ -225,6 +225,28 @@ All notable changes to `plant` are recorded here, following
 
 ### Fixed
 
+- **The reference plant ran a 600 V cable on a 34.5 kV feeder.** The conductor
+  table had no medium-voltage records at all, and nothing noticed, because the
+  loss model only ever asks a conductor for resistance and the sizing model
+  only ever asks it for ampacity — both perfectly well defined on the wrong
+  cable. Six 35 kV class records are added, quoted at 90 C with IEEE 835
+  direct-burial ampacities, and `Feeder.__post_init__` now refuses a conductor
+  rated below its circuit voltage. The check failed 48 tests on the first run,
+  which is what it was for.
+
+  The energy consequence was small — collection loss moves 1.21% to 1.20% —
+  because the MV record's 90 C resistance is *lower* than the LV record's at
+  75 C. The reported *loading* was not small: at 445 A against 625 A, a
+  segment carrying 440 A reads 0.99 pu against the NEC table and 0.70 pu
+  against IEEE 835. One of those is an overload alarm and the other is a
+  comfortably loaded cable.
+
+- `test_resistance_falls_with_area_and_reactance_barely_moves` sorted every
+  aluminium conductor by area and asserted monotonic resistance, which held
+  only while the table carried one voltage class. MV records are quoted at
+  90 C, so interleaving them breaks monotonicity for a reason that has nothing
+  to do with area. Now grouped by class.
+
 - **The tail measure was defined by threshold and collapsed.** `TVaR` as "the
   average of losses at or above `VaR`" degenerates when the quantile lands in a
   point mass, and for a plant portfolio it always does: 96% of simulated years

@@ -89,7 +89,7 @@ def choose_parts(catalog):
         "string_conductor": catalog.get(SKUClass.CONDUCTOR, "2 AWG-cu-0.6kv"),
         "combiner_conductor": catalog.get(SKUClass.CONDUCTOR, "750-al-0.6kv"),
         "lv_conductor": catalog.get(SKUClass.CONDUCTOR, "750-al-0.6kv"),
-        "mv_conductor": catalog.get(SKUClass.CONDUCTOR, "1000-al-0.6kv"),
+        "mv_conductor": catalog.get(SKUClass.CONDUCTOR, "1000-al-35kv"),
     }
 
 
@@ -253,7 +253,7 @@ def _sweep_table(parts: dict, weather: Weather) -> str:
         ("DC/AC 1.50", {"dc_ac_target": 1.50}),
         ("power factor 0.95", {"power_factor": 0.95}),
     ]
-    smaller_mv = default_catalog().get(SKUClass.CONDUCTOR, "500-al-0.6kv")
+    smaller_mv = default_catalog().get(SKUClass.CONDUCTOR, "500-al-35kv")
     rows = [
         "| variant | collection | at design point | MV I²R | transformers | net PR |",
         "|---|---:|---:|---:|---:|---:|",

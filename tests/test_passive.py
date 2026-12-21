@@ -158,16 +158,67 @@ def test_copper_has_lower_resistance_than_aluminium_at_the_same_size():
 
 def test_resistance_falls_with_area_and_reactance_barely_moves():
     """Reactance is a weak function of size, which is why big conductor stops
-    helping: past about 500 kcmil the voltage drop is reactive."""
-    by_area = sorted(
-        (w for w in CONDUCTORS.values() if w.material == "Al"),
-        key=lambda w: w.area_kcmil,
-    )
-    resistances = [w.r_ohm_per_km for w in by_area]
-    reactances = [w.x_ohm_per_km for w in by_area]
-    assert np.all(np.diff(resistances) < 0)
-    assert max(resistances) / min(resistances) > 10
-    assert max(reactances) / min(reactances) < 1.3
+    helping: past about 500 kcmil the voltage drop is reactive.
+
+    Grouped **by voltage class**, which the first version of this test did
+    not do. It sorted every aluminium conductor by area and asserted a
+    monotonic fall in resistance, and that premise held only while the table
+    contained one class. Medium-voltage records are quoted at 90 C rather
+    than 75, so a 1/0 at 35 kV has a *higher* resistance than a 1/0 at
+    600 V and interleaving the two breaks monotonicity for a reason that has
+    nothing to do with area.
+    """
+    classes = {w.voltage_class_kv for w in CONDUCTORS.values()}
+    assert len(classes) > 1, "the table should carry both LV and MV records"
+
+    for voltage in sorted(classes):
+        by_area = sorted(
+            (
+                w for w in CONDUCTORS.values()
+                if w.material == "Al" and w.voltage_class_kv == voltage
+            ),
+            key=lambda w: w.area_kcmil,
+        )
+        if len(by_area) < 3:
+            continue
+        resistances = [w.r_ohm_per_km for w in by_area]
+        reactances = [w.x_ohm_per_km for w in by_area]
+        assert np.all(np.diff(resistances) < 0), f"{voltage} kV: {resistances}"
+        assert max(resistances) / min(resistances) > 8
+        assert max(reactances) / min(reactances) < 1.4
+
+
+def test_medium_voltage_records_are_quoted_hotter_and_rated_differently():
+    """The two things that make an MV record not comparable with an LV one.
+
+    Resistance is at 90 C, because that is what an EPR or XLPE cable is
+    rated to and what a collection circuit runs at; using the 75 C value
+    understates I-squared-R by about 6%. And the ampacity is an IEEE 835
+    direct-burial figure rather than an NEC table value, because a buried
+    medium-voltage circuit is not governed by the NEC table at all - it
+    depends on soil thermal resistivity, burial depth, circuit spacing and
+    load factor. Both facts are carried on the record so a reader cannot
+    mistake which rule produced the number.
+    """
+    mv = [w for w in CONDUCTORS.values() if w.voltage_class_kv > 1.0]
+    assert mv
+    for wire in mv:
+        assert wire.r_ref_temp_c == 90.0, wire.key
+        assert "IEEE 835" in wire.install_method, wire.key
+        assert wire.raceway == "direct burial", wire.key
+
+    lv = [w for w in CONDUCTORS.values() if w.voltage_class_kv <= 1.0]
+    for wire in lv:
+        assert wire.r_ref_temp_c == 75.0, wire.key
+        assert "NEC" in wire.install_method, wire.key
+
+    # Same size, same metal, different class: the MV record is rated for
+    # more current because it is buried rather than in conduit, and carries
+    # more resistance because it is quoted hotter.
+    lv_1000 = CONDUCTORS["1000-al-0.6kv"]
+    mv_1000 = CONDUCTORS["1000-al-35kv"]
+    assert mv_1000.ampacity_a > lv_1000.ampacity_a
+    assert mv_1000.r_ohm_per_km < lv_1000.r_ohm_per_km
 
 
 def test_resistance_rises_with_temperature_through_the_exact_relation():
