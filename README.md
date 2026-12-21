@@ -509,6 +509,64 @@ pushing it through an index takes the date away. Lead time sits beside the
 price because for a 245 kV breaker at 78 weeks it is the lead time, not the
 price, that decides the schedule.
 
+### A plant can pass every screen and still break the feeder
+
+The screens ask whether the plant's fault contribution exceeds a fraction of
+the circuit's duty. They are necessary and not sufficient, because **they all
+ask about the plant and none asks what the plant does to the protection that
+was already there.** `plant.interconnect.coordination` asks the second
+question, and it is where the SKU database and the screens finally meet.
+
+**Infeed desensitization.** For a fault downstream of the point of
+interconnection, the utility's relay measures only its own share. The current
+in the faulted section goes *up* while the current the relay sees goes *down*,
+so a relay set years ago against a study with no plant in it operates slower
+than that study predicted — against a damage curve that has not moved. Nodal
+analysis at the plant bus, with the inverter as the current source it
+physically is:
+
+```
+I_relay = I_u0 − Ip · Z2 / (Zs + Z1 + Z2)
+I_fault = I_u0 + Ip · (Zs + Z1) / (Zs + Z1 + Z2)
+```
+
+The reduction grows with the **plant-to-fault** impedance, which is the
+standard reach-reduction result and the opposite of what intuition suggests: a
+plant at the fault feeds it locally and the relay never notices. A test
+derives the same result independently and checks the implementation against
+that rather than against its own formula.
+
+The cost is reported in **milliseconds**, not as a current ratio, because
+milliseconds are what a cable damage curve is written in — and because the
+same fractional current reduction costs five times as much time near pickup as
+it does high on the curve. On a 12.47 kV feeder a 20 MW plant at 10% out adds
+**401 ms** to a feeder-end fault; a 5 MW plant adds 64 ms.
+
+**Where 1 MW is enough.** Fuse saving has a crossover current above which the
+fuse is faster than any recloser fast curve — 726 A for the shipped 100 K fuse
+against a 50 ms curve. At a 700 A lateral fault, a **1 MW** plant pushes the
+current through the fuse to 756 A and the melt time from 0.278 s to 0.223 s,
+and the scheme is gone. That plant passes all eight screens on this feeder with
+its fault contribution at **8% of the threshold** that screen allows. The
+screens are written for plants large enough to shift the circuit's fault duty;
+breaking fuse saving takes a plant far smaller, because the scheme turns on a
+few tens of amperes at a crossover rather than on the duty.
+
+Running the benchmark also showed the module blaming the plant for a scheme
+that was *already* broken — at a feeder-end fault the 100 K fuse melts in 4 ms
+and no fast curve beats it, plant or no plant. `screen_fuse_saving` now
+evaluates the baseline too and says which case it is.
+
+**Sympathetic tripping is where the catalogue earns its place.** A plant feeds
+backwards through its own relay for an adjacent-feeder fault, and a
+non-directional element trips a healthy circuit. Whether the relay has ANSI 67
+is a fact about the firmware — `relay.missing(67)` — not an assumption, which
+is the whole argument for resolving parts instead of percentages.
+
+Nothing here returns a verdict. "Miscoordinated from 4,524 A to 20,000 A" is
+actionable; "fails" is not. Full account in
+[`docs/protection-coordination.md`](docs/protection-coordination.md).
+
 ### What the hazard channel is worth
 
 Phase 3 wires `hzrd`'s daily weather record into the energy model as
@@ -628,12 +686,13 @@ src/plant/
   hazard/       perils, exposure map, forcing contract, performance, fragility
   resource/     solar position, irradiance, tracking, site
   dss/          not written - phase 4
-  interconnect/ fault contribution, screens with margins, implied equipment
+  interconnect/ fault contribution, screens with margins, protection
+                coordination and infeed, implied equipment
   econ/         not written - phase 6
   risk/         not written - phase 7
 benchmarks/     pvlib cross-check, collection-loss gate, hazard channel,
                 storage comparison, interconnection, clear-sky year,
-                storage duration crossover
+                storage duration crossover, protection coordination
 docs/           ROADMAP.md and one document per validated claim
 tests/
 ```

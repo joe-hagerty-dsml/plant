@@ -28,6 +28,20 @@ All notable changes to `plant` are recorded here, following
 
 ### Added
 
+- **`plant.interconnect.coordination`: what the plant does to protection that
+  was already there.** The screens ask about the plant; nothing asked what the
+  plant does to the feeder's existing protection. Infeed desensitization
+  (derived by nodal analysis, with the inverter as the current source it
+  physically is, and verified against an independent derivation in the tests),
+  sympathetic tripping, and fuse saving. Reported in seconds rather than as a
+  current ratio, because the same fractional reduction in relay current costs
+  five times as much time near pickup as high on the curve. A 1 MW plant that
+  passes all eight screens — fault contribution at 8% of that screen's
+  threshold — still defeats a fuse-saving scheme at a 700 A lateral fault.
+
+- `benchmarks/protection_coordination.py` and
+  `docs/protection-coordination.md`.
+
 - **`plant.sku.benchmarks`: technology-level cost bands.** 26 technologies —
   photovoltaic in four arrangements, wind in three, eight storage chemistries
   and shapes, two CSP configurations, electrolyzers, fuel cells and hydrogen
@@ -152,6 +166,19 @@ All notable changes to `plant` are recorded here, following
   deferred inside the completed phases.
 
 ### Fixed
+
+- **`screen_fuse_saving` blamed the plant for a pre-existing condition.** Every
+  fuse-saving scheme has a crossover current above which the fuse is faster
+  than any recloser fast curve; at a feeder-end fault the shipped 100 K fuse
+  melts in 4 ms and no fast curve beats it, plant or no plant. The function now
+  evaluates the baseline and returns a note saying which case it is. Found by
+  running the benchmark and reading a failure that was an artefact of the
+  input rather than a finding.
+
+- The first `infeed_effect` compared the relay's operating time against the
+  time it would take at the *total* fault current, which is not a quantity any
+  relay experiences, and carried a `without_plant_ka` field holding the total.
+  Replaced by the current divider, derived rather than assumed.
 
 - **`WindTurbineSKU.cut_in_ms` was fooled by measurement noise.** Defined as
   the lowest speed with non-zero power, it credited the Evance R-9000 — a
