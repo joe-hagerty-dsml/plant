@@ -356,7 +356,7 @@ class BillOfMaterials:
         if longest is not None:
             lines.append(
                 f"  schedule set by {longest.requirement.item} at "
-                f"{longest.lead_time_weeks:.0f} weeks"
+                f"{longest.lead_time_weeks:.0f} weeks, the high end of its band"
             )
         lines.append("")
         lines.extend(f"  caveat: {c}" for c in self.caveats())
@@ -748,6 +748,12 @@ def resolve_bill(
             elif sku.cost.basis == "per_kw":
                 rating_w = getattr(sku, "rated_power_w", None)
                 unit *= (rating_w / 1000.0) if rating_w else (plant_mw * 1000.0)
+            # The **high** end of the lead-time band, not the midpoint. A
+            # schedule built on a midpoint lead time is late half the time,
+            # and for a 245 kV breaker or a step-up transformer that means
+            # missing an in-service date and usually losing a queue position.
+            # The asymmetry is the point: being early costs storage, being
+            # late costs the interconnection agreement.
             lead = sku.cost.lead_time_weeks_high or sku.cost.lead_time_weeks or 0.0
         else:
             unit = requirement.fallback_cost_usd

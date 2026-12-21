@@ -20,9 +20,9 @@ firmware setting that can be changed and the machine's is a property of the iron
 
 | path | voltage | items | equipment cost | $/kW | longest lead | sets the schedule |
 |---|---:|---:|---:|---:|---:|---|
-| direct site | 34.5 kV | 3 | $72,200 | $1.44 | 32 weeks | main breaker |
+| direct site | 34.5 kV | 3 | $72,200 | $1.44 | 40 weeks | main breaker |
 | distribution | 34.5 kV | 9 | $442,300 | $8.85 | 60 weeks | utility switchgear replacement allowance |
-| transmission | 230 kV | 9 | $2,945,500 | $58.91 | 100 weeks | step-up transformer |
+| transmission | 230 kV | 9 | $2,945,500 | $58.91 | 135 weeks | step-up transformer |
 
 Transmission costs **40.8x** what a direct site connection does for the same plant, and the gap is not
 the breaker — it is the switchyard, the redundant protection, the telemetry and the two
@@ -34,9 +34,9 @@ communications paths, none of which a behind-the-meter connection needs at all.
 transmission interconnection at 230 kV for 50.0 MW
 ==================================================
 
-  step-up transformer                  1.0 x $ 1,150,000  = $   1,150,000  100w  gsu-50000-230-34.5
+  step-up transformer                  1.0 x $ 1,150,000  = $   1,150,000  135w  gsu-50000-230-34.5
     driver: every path: the plant does not generate at the POI voltage
-  ring bus breaker positions           2.0 x $   395,000  = $     790,000   78w  brk-245kv-3000a-50ka
+  ring bus breaker positions           2.0 x $   395,000  = $     790,000   98w  brk-245kv-3000a-50ka
     driver: ring bus: 1 breakers per circuit, a switchyard decision rather than a plant one
   SCADA RTU and control building       1.0 x $   450,000  = $     450,000   40w  (no part)
     driver: the transmission operator requires telemetry and remote control of the POI breaker
@@ -44,17 +44,18 @@ transmission interconnection at 230 kV for 50.0 MW
     driver: line protection and transfer trip both require two independent paths; a single path is a single point of failure the operator will not accept
   switchyard structures and disconnects   1.0 x $   170,000  = $     170,000   36w  (no part)
     driver: every breaker position needs isolation on both sides
-  interconnection relay                2.0 x $     9,800  = $      19,600   20w  relay-interconnection-1547
+  interconnection relay                2.0 x $     9,800  = $      19,600   25w  relay-interconnection-1547
     driver: IEEE 1547 clause 6: voltage and frequency trip, directional power, synchronism check (elements (25, 27, 32, 59, 81))
-  revenue metering CT                  3.0 x $     5,600  = $      16,800   24w  ct-metering-2000-5
+  revenue metering CT                  3.0 x $     5,600  = $      16,800   30w  ct-metering-2000-5
     driver: settlement-grade metering at the point of delivery
-  protection CT                        6.0 x $     2,800  = $      16,800   20w  ct-protection-2000-5
+  protection CT                        6.0 x $     2,800  = $      16,800   25w  ct-protection-2000-5
     driver: a metering CT saturates at twice rated current and cannot reproduce a fault; protection needs its own
-  revenue metering VT                  3.0 x $     4,100  = $      12,300   22w  vt-34500-120
+  revenue metering VT                  3.0 x $     4,100  = $      12,300   28w  vt-34500-120
     driver: settlement-grade metering at the point of delivery
 
   total $2,945,500 ($59/kW of plant)
-  schedule set by step-up transformer at 100 weeks
+  across the cost bands: $2,329,125 to $3,561,875 (+/-21%)
+  schedule set by step-up transformer at 135 weeks, the high end of its band
 
   caveat: Representative budgetary pricing, not an estimate. Every unit price carries its own year and source; see each part's Cost.
   caveat: Equipment scope only. Installation, site civil work, land, engineering, and application and study fees are not included, and for a transmission switchyard those roughly double the number.
@@ -70,17 +71,17 @@ distribution interconnection at 34.5 kV for 50.0 MW
 
   direct transfer trip scheme          1.0 x $   275,000  = $     275,000   44w  (no part)
     driver: passive anti-islanding cannot be demonstrated at this point, so IEEE 1547 permits the utility to require transfer trip: relaying at both ends and two communications paths
-  point of common coupling breaker     1.0 x $    68,000  = $      68,000   32w  brk-38kv-1200a-31ka
+  point of common coupling breaker     1.0 x $    68,000  = $      68,000   40w  brk-38kv-1200a-31ka
     driver: utility requirement for a visible, gang-operated device
-  utility recloser with fast curve blocked   1.0 x $    52,000  = $      52,000   28w  rec-38kv-800a-no-fast
+  utility recloser with fast curve blocked   1.0 x $    52,000  = $      52,000   35w  rec-38kv-800a-no-fast
     driver: reclosing into an energized island damages machines, so the utility blocks the fast curve once a generator is downstream
-  revenue metering CT                  3.0 x $     5,600  = $      16,800   24w  ct-metering-2000-5
+  revenue metering CT                  3.0 x $     5,600  = $      16,800   30w  ct-metering-2000-5
     driver: settlement-grade metering at the point of delivery
-  revenue metering VT                  3.0 x $     4,100  = $      12,300   22w  vt-34500-120
+  revenue metering VT                  3.0 x $     4,100  = $      12,300   28w  vt-34500-120
     driver: settlement-grade metering at the point of delivery
-  interconnection relay                1.0 x $     9,800  = $       9,800   20w  relay-interconnection-1547
+  interconnection relay                1.0 x $     9,800  = $       9,800   25w  relay-interconnection-1547
     driver: IEEE 1547 clause 6: voltage and frequency trip, directional power, synchronism check (elements (25, 27, 32, 59, 81))
-  protection CT                        3.0 x $     2,800  = $       8,400   20w  ct-protection-2000-5
+  protection CT                        3.0 x $     2,800  = $       8,400   25w  ct-protection-2000-5
     driver: a metering CT saturates at twice rated current and cannot reproduce a fault; protection needs its own
   step-up transformer                  1.0 x $         0  = $           0    0w  (no part)
     driver: every path: the plant does not generate at the POI voltage
@@ -88,7 +89,8 @@ distribution interconnection at 34.5 kV for 50.0 MW
     driver: FAILED fault screen: the plant raises circuit fault duty past what existing switchgear is rated for; the quantity is whatever the study finds and is assigned to the plant
 
   total $442,300 ($9/kW of plant)
-  schedule set by utility switchgear replacement allowance at 60 weeks
+  across the cost bands: $400,475 to $484,125 (+/-9%)
+  schedule set by utility switchgear replacement allowance at 60 weeks, the high end of its band
 
   caveat: Representative budgetary pricing, not an estimate. Every unit price carries its own year and source; see each part's Cost.
   caveat: Equipment scope only. Installation, site civil work, land, engineering, and application and study fees are not included, and for a transmission switchyard those roughly double the number.
