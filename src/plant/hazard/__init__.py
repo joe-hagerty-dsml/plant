@@ -19,12 +19,12 @@ soiling calculation. What crosses the boundary instead is data in a documented
 shape, and the column names in :mod:`plant.hazard.perils` are transcribed from
 ``hzrd``'s own schemas so that the documentation is checkable.
 
-**The performance channel is the one with no SAM equivalent.** SAM has a
-soiling input: a monthly percentage you type in. What it does not have is
-soiling as a consequence of the weather — accumulating through a dry spring at
-a stated rate and cleared by a 6 mm rain event — or a snowfall that takes a
-string to zero until the glass warms, or a gust above the stow threshold that
-is a countable, dated loss of generation. Those arrive here as per-interval
+**The performance channel is the one that is usually an input rather than a
+model.** Soiling is conventionally a monthly percentage someone types in.
+Here it is a consequence of the weather — accumulating through a dry spring
+at a stated rate and cleared by a 6 mm rain event — alongside a snowfall that
+takes a string to zero until the glass warms, and a gust above the stow
+threshold that is a countable, dated loss of generation. Those arrive here as per-interval
 derates, and :func:`plant.electrical.simulate.simulate` reports each as its
 own line in the waterfall rather than folding them into one number.
 

@@ -1,8 +1,8 @@
 """The plant electrical network: DC strings to the point of interconnection.
 
 Phase 2 of ``docs/ROADMAP.md``, and the thing the package's claim rests on.
-SAM gives the collection system as a derate; this gives it as a list of
-causes that adds up.
+A collection system is conventionally given as a derate; this gives it as a
+list of causes that adds up.
 
 - :mod:`plant.electrical.topology` — what a plant is made of.
 - :mod:`plant.electrical.sizing` — the string checks a DC/AC ratio cannot

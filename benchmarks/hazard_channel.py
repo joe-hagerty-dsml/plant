@@ -183,7 +183,7 @@ def main() -> int:
         f"**{100 * clean.collection_share:.2f}%** the entire collection system",
         "loses. The hazard channel is larger than everything phase 2 resolved, by",
         f"a factor of {mid.share('soiling_w') / clean.collection_share:.1f}, and it",
-        "is the channel SAM represents as a monthly number you type in.",
+        "is the channel usually represented as a monthly number someone types in.",
         "",
         "Three things follow, and the third is the uncomfortable one.",
         "",

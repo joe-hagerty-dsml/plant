@@ -811,8 +811,8 @@ class InverterSKU(SKU):
 class TransformerSKU(SKU):
     """A transformer, with its two losses separated.
 
-    This is the class SAM has no equivalent of, and the reason it matters is
-    arithmetic rather than subtle. The 2500 kVA pad-mount in
+    The reason the two losses are separated is arithmetic rather than
+    subtle. The 2500 kVA pad-mount in
     :mod:`plant.sku.passive` has 2.05 kW of no-load loss, so it burns
     ``2.05 kW x 8760 h = 18 MWh`` every year whether the plant generates or
     not. Across twenty pad-mounts on a 100 MW plant that is 359 MWh/yr, which

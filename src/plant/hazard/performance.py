@@ -1,7 +1,8 @@
-"""Hazard to *performance*: the channel with no SAM equivalent.
+"""Hazard to *performance*: output falling while nothing breaks.
 
-SAM has a soiling input. It is a monthly percentage you type in. What it does
-not have is a model in which soiling is the consequence of the weather — where
+Soiling is conventionally an input — a monthly percentage someone types in.
+This module is the other thing: a model in which soiling is the consequence
+of the weather, where
 a dry spring accumulates loss at a known rate and a 6 mm rain event clears it,
 where a snowfall takes a string to zero until the module warms enough to shed
 it, and where a gust above the stow threshold is a countable, attributable,

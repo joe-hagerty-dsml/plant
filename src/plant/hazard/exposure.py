@@ -61,7 +61,7 @@ class Channel(StrEnum):
 
     PERFORMANCE = "performance"
     """Output falls while nothing breaks. Goes to the energy model, and is
-    the channel SAM has no concept of."""
+    the channel that is usually an input rather than a modelled result."""
 
     SURVIVAL = "survival"
     """The asset can fail and need repair. Goes to a fragility curve and on

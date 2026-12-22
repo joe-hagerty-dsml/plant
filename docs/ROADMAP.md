@@ -142,8 +142,8 @@ module → string → combiner → DC bus → inverter
        → collection bus → GSU → POI
 ```
 
-Built with real impedances throughout, producing the things SAM gives as a
-single derate: `I²R` in every conductor at the solved conductor temperature,
+Built with real impedances throughout, producing the things a single derate
+cannot: `I²R` in every conductor at the solved conductor temperature,
 transformer no-load and load loss separately, clipping computed against real
 MPPT windows, voltage at every tap on every collection circuit, and
 curtailment solved for rather than clipped off the end.

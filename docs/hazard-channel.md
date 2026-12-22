@@ -53,7 +53,7 @@ afternoon. Both are testable with this model and neither is a derate.
 At Kimber's mid-range rate of 0.15%/day, soiling costs **5.14%** of ideal DC energy — against the **1.21%** the entire collection system
 loses. The hazard channel is larger than everything phase 2 resolved, by
 a factor of 4.2, and it
-is the channel SAM represents as a monthly number you type in.
+is the channel usually represented as a monthly number someone types in.
 
 Three things follow, and the third is the uncomfortable one.
 

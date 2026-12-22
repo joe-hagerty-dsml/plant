@@ -1,7 +1,7 @@
 """Power flow on a radial collection circuit, by backward-forward sweep.
 
-The MV collection system is the part SAM represents as a single number. What
-it actually is: forty pad-mounts injecting into a tree of buried cable, with
+The MV collection system is often represented as a single number. What it
+actually is: forty pad-mounts injecting into a tree of buried cable, with
 the voltage at each tap rising above nominal because the power flows the
 wrong way up a circuit that was designed for load, and the current in each
 segment the sum of everything downstream of it.

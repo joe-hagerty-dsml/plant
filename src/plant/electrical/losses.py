@@ -1,7 +1,7 @@
 """The loss waterfall: where the energy went, by cause.
 
-SAM gives the collection system as a derate. This gives it as a list, and the
-list has a property that a derate cannot have: it adds up. Every category is
+A collection system is conventionally given as a derate. This gives it as a
+list, and the list has a property that a derate cannot have: it adds up. Every category is
 watts of *ideal DC foregone*, measured against the same ceiling, so
 
 .. code-block:: text
