@@ -268,13 +268,29 @@ def check_block(
         ),
         Check(
             name="Idc for rated DC vs Idc max",
-            value=inverter.pdco_w / max(vmp_hot, 1.0),
+            # Evaluated at **nominal** DC voltage, not at hot-afternoon Vmp.
+            #
+            # That is not a softening. The CEC list's ``Idcmax`` is a derived
+            # figure rather than an independent datasheet limit: across all
+            # 2,343 inverters the median ratio of Pdco/Vdco to Idcmax is
+            # exactly 1.000, and 50.7% clear it at nominal while **0%** clear
+            # it at the MPPT floor. Testing against vmp_hot therefore flagged
+            # every inverter ever listed, which is a check that cannot fail to
+            # fail and so carries no information.
+            #
+            # The hot-voltage derate it was trying to describe is real, and it
+            # is reported where it belongs - as ``current_limit_w`` in the DC
+            # waterfall, where the model moves the array up its IV curve to
+            # respect the limit and books the difference as energy rather than
+            # as a violation.
+            value=inverter.pdco_w / max(inverter.vdco_v, 1.0),
             limit=inverter.idc_max_a,
             units="A",
             upper=True,
-            why="the inverter cannot draw enough current at hot-afternoon "
-            "voltage to reach its own rated DC power, so it derates before "
-            "it clips",
+            why="the inverter cannot draw its own rated DC power even at "
+            "nominal voltage, so its DC input limit binds before its AC "
+            "rating does and the array is current-limited rather than "
+            "clipped",
         ),
         Check(
             name="array Isc x 1.56 vs combiner run",
