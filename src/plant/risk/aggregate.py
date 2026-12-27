@@ -332,8 +332,15 @@ def aggregate(
                 # over cumulative edges: reduceat indexes past the end of the
                 # sample array whenever the last years draw zero events, which
                 # for a 0.4%/yr exposure is almost always.
+                #
+                # The counts are cast to ``intp`` because ``Generator.poisson``
+                # returns int64 on every platform while ``arange`` returns the
+                # platform word, and ``repeat`` refuses the narrowing cast. On
+                # a 64-bit host the two coincide and this is a no-op; on
+                # wasm32 - which is where the package runs in a browser -
+                # arange is int32 and the uncast version raises.
                 losses = np.bincount(
-                    np.repeat(np.arange(years), counts),
+                    np.repeat(np.arange(years), counts.astype(np.intp)),
                     weights=samples,
                     minlength=years,
                 )
